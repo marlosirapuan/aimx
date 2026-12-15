@@ -71,7 +71,7 @@ list_recent() {
 dashboard() {
   clear
   local tmp; tmp="$(mktemp)"
-  echo "${CYAN}${BOLD}  ai-memory${RESET}  ${DIM}·${RESET}  $(pwd)"
+  echo "${CYAN}${BOLD}  ai-memory${RESET}  ${DIM}·${RESET}  $(pwd)  ${DIM}·  aimx v$VERSION${RESET}"
   echo "${DIM}────────────────────────────────────────────────────────────${RESET}"
   if "$AIM" workstreams >"$tmp" 2>/dev/null; then
     clean <"$tmp" | sed "s/^/  /"

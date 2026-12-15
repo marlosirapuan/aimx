@@ -5,23 +5,7 @@ An interactive panel (TUI) for [ai-memory](https://github.com/akitaonrails/ai-me
 Run `aimx` inside any project and it shows you the current context and a menu
 with everything you can do — so you never have to memorize ai-memory commands.
 
-```
-  ai-memory  ·  ~/Developer/lets/uselets
-────────────────────────────────────────────
-  Managed workstreams for lets/uselets:
-  * checkout-v2  2 minutes ago  [claude-code]
-  ● server:       http://127.0.0.1:49374
-  ● pages:        42
-  ● sessions:     17
-  ● open handoffs: 0
-────────────────────────────────────────────
-  ai-memory ›
-  🔎  Search the wiki (FTS)
-  🕑  Recent pages (preview)
-  ▶️   Resume a workstream
-  ✨  New workstream
-  …
-```
+![aimx panel](docs/screenshot.png)
 
 ## What it does
 
