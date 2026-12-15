@@ -105,6 +105,7 @@ others can just call `aimx` directly; it's a normal command on your PATH.)
 aimx            # open the panel in the current project (cwd)
 ax              # same thing, via the shell shortcut
 aimx doctor     # verify prerequisites and wiring
+aimx --lang en  # use English for this run (default is pt-BR)
 aimx --help     # usage
 aimx --version  # version
 ```
@@ -113,10 +114,26 @@ Always run it from **inside a project** (a git repo or a directory covered by a
 `.ai-memory.toml`): ai-memory resolves which project's memory you see from the
 current directory.
 
+### Language
+
+The interface is **Brazilian Portuguese (pt-BR) by default**, with English
+available. Pick per run, or set a default in your shell:
+
+```sh
+aimx --lang en          # English, just this run
+aimx --lang pt          # Portuguese, just this run
+export AIMX_LANG=en     # default to English (zsh/bash rc)
+set -gx AIMX_LANG en     # default to English (fish)
+```
+
+Both the panel and `aimx doctor` honor the setting; the current language is
+shown in the panel header and the doctor banner.
+
 ### Environment variables
 
 | var | default | purpose |
 |-----|---------|---------|
+| `AIMX_LANG` | `pt` | interface language: `pt` (default) or `en` |
 | `AIM_BIN` | `ai-memory` | path to the ai-memory binary |
 | `PAGER` | `less -R` | pager used to open pages |
 | `BIN_DIR` | `~/.local/bin` | where `install.sh` links the binary |

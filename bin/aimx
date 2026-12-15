@@ -5,33 +5,170 @@
 # workstreams, handoffs) and a menu with everything you can do, so you never
 # have to memorize ai-memory commands.
 #
-#   aimx            open the panel in the current project (cwd)
-#   aimx doctor     check that everything is wired up correctly
-#   aimx --help     usage
-#   aimx --version  print version
+#   aimx                open the panel in the current project (cwd)
+#   aimx doctor         check that everything is wired up correctly
+#   aimx --lang en      force a language for this run (pt | en)
+#   aimx --help         usage
+#   aimx --version      print version
 #
+# Language: pt-BR by default. Override with AIMX_LANG=en (or --lang en).
 # Menu hotkeys:  ^R resume · ^N new workstream · ^F search
-# Preview (fzf) on search results and on recent-page browsing.
 #
 # Project: https://github.com/marlosirapuan/aimx
 set -uo pipefail
 
-VERSION="0.1.0"
+VERSION="0.2.0"
 AIM="${AIM_BIN:-ai-memory}"
 PAGER_CMD="${PAGER:-less -R}"
 
 BOLD=$'\033[1m'; DIM=$'\033[2m'; CYAN=$'\033[36m'; GREEN=$'\033[32m'
 YELLOW=$'\033[33m'; RED=$'\033[31m'; RESET=$'\033[0m'
 
+# ── language ────────────────────────────────────────────────────────────────
+AIMX_LANG="${AIMX_LANG:-pt}"
+normalize_lang() { case "$1" in en*|EN*) echo en ;; *) echo pt ;; esac; }
+AIMX_LANG="$(normalize_lang "$AIMX_LANG")"
+
+# t KEY — returns the localized string for the current language.
+t() {
+  case "$AIMX_LANG:$1" in
+    # menu
+    pt:menu_search)      echo "🔎  Buscar no wiki (FTS)" ;;
+    en:menu_search)      echo "🔎  Search the wiki (FTS)" ;;
+    pt:menu_recent)      echo "🕑  Páginas recentes (preview)" ;;
+    en:menu_recent)      echo "🕑  Recent pages (preview)" ;;
+    pt:menu_read)        echo "📄  Ler página do wiki" ;;
+    en:menu_read)        echo "📄  Read a wiki page" ;;
+    pt:menu_workstreams) echo "🧵  Workstreams deste repo" ;;
+    en:menu_workstreams) echo "🧵  Workstreams in this repo" ;;
+    pt:menu_resume)      echo "▶️   Retomar workstream (escolher da lista)" ;;
+    en:menu_resume)      echo "▶️   Resume a workstream (pick from list)" ;;
+    pt:menu_new)         echo "✨  Novo workstream (nomear tarefa)" ;;
+    en:menu_new)         echo "✨  New workstream (name the task)" ;;
+    pt:menu_continue)    echo "🔁  Continuar o último (de qualquer lugar)" ;;
+    en:menu_continue)    echo "🔁  Continue the last one (from anywhere)" ;;
+    pt:menu_harness)     echo "🚀  Abrir noutro harness (codex / gemini / …)" ;;
+    en:menu_harness)     echo "🚀  Open in another harness (codex / gemini / …)" ;;
+    pt:menu_rename)      echo "✏️   Renomear workstream" ;;
+    en:menu_rename)      echo "✏️   Rename a workstream" ;;
+    pt:menu_ledger)      echo "📜  Buscar no ledger do workstream" ;;
+    en:menu_ledger)      echo "📜  Search the workstream ledger" ;;
+    pt:menu_handoffs)    echo "🤝  Handoffs abertos" ;;
+    en:menu_handoffs)    echo "🤝  Open handoffs" ;;
+    pt:menu_status)      echo "📊  Status do servidor" ;;
+    en:menu_status)      echo "📊  Server status" ;;
+    pt:menu_projects)    echo "🗂   Todos os projetos do servidor" ;;
+    en:menu_projects)    echo "🗂   All projects on the server" ;;
+    pt:menu_quit)        echo "❌  Sair" ;;
+    en:menu_quit)        echo "❌  Quit" ;;
+    # dashboard / menu chrome
+    pt:menu_header)  echo "Enter seleciona · ^R retomar · ^N novo · ^F buscar · Esc sai" ;;
+    en:menu_header)  echo "Enter selects · ^R resume · ^N new · ^F search · Esc quit" ;;
+    pt:no_ws)        echo "sem workstreams gerenciados neste checkout" ;;
+    en:no_ws)        echo "no managed workstreams in this checkout" ;;
+    pt:no_server)    echo "servidor não respondeu (abra o app AI Memory)" ;;
+    en:no_server)    echo "server did not respond (open the AI Memory app)" ;;
+    pt:handoffs_lbl) echo "handoffs abertos:" ;;
+    en:handoffs_lbl) echo "open handoffs:" ;;
+    pt:pause)        echo "— enter para voltar —" ;;
+    en:pause)        echo "— enter to go back —" ;;
+    # prompts
+    pt:ask_search)   echo "Busca (FTS5): " ;;
+    en:ask_search)   echo "Search (FTS5): " ;;
+    pt:ask_page)     echo "Página (busca ou caminho): " ;;
+    en:ask_page)     echo "Page (query or path): " ;;
+    pt:ask_wsname)   echo "Nome do workstream: " ;;
+    en:ask_wsname)   echo "Workstream name: " ;;
+    pt:ask_ledger)   echo "Busca no ledger: " ;;
+    en:ask_ledger)   echo "Search the ledger: " ;;
+    pt:ask_num)      echo "> " ;;
+    en:ask_num)      echo "> " ;;
+    pt:choose)       echo "Escolha:" ;;
+    en:choose)       echo "Choose:" ;;
+    # search / recent
+    pt:res_prompt)   echo "resultado › " ;;
+    en:res_prompt)   echo "result › " ;;
+    pt:res_header)   echo "Enter abre a página · Esc volta" ;;
+    en:res_header)   echo "Enter opens the page · Esc back" ;;
+    pt:nothing)      echo "nada encontrado para:" ;;
+    en:nothing)      echo "nothing found for:" ;;
+    pt:page_prompt)  echo "página (recentes) › " ;;
+    en:page_prompt)  echo "page (recent) › " ;;
+    pt:page_header)  echo "Enter abre · Esc volta" ;;
+    en:page_header)  echo "Enter opens · Esc back" ;;
+    pt:no_pages_proj) echo "sem páginas ainda para o project:" ;;
+    en:no_pages_proj) echo "no pages yet for project:" ;;
+    pt:no_pages)     echo "sem páginas ainda." ;;
+    en:no_pages)     echo "no pages yet." ;;
+    # doctor
+    pt:dr_title)     echo "verificações" ;;
+    en:dr_title)     echo "checks" ;;
+    pt:dr_aim_ok)    echo "ai-memory encontrado:" ;;
+    en:dr_aim_ok)    echo "ai-memory found:" ;;
+    pt:dr_aim_no)    echo "ai-memory fora do PATH" ;;
+    en:dr_aim_no)    echo "ai-memory not on PATH" ;;
+    pt:dr_aim_hint)  echo "instale: https://github.com/akitaonrails/ai-memory" ;;
+    en:dr_aim_hint)  echo "install it: https://github.com/akitaonrails/ai-memory" ;;
+    pt:dr_srv_ok)    echo "servidor acessível" ;;
+    en:dr_srv_ok)    echo "server reachable" ;;
+    pt:dr_srv_no)    echo "servidor inacessível" ;;
+    en:dr_srv_no)    echo "server not reachable" ;;
+    pt:dr_srv_hint)  echo "inicie (abra o app AI Memory) ou defina AI_MEMORY_SERVER_URL" ;;
+    en:dr_srv_hint)  echo "start it (open the AI Memory app) or set AI_MEMORY_SERVER_URL" ;;
+    pt:dr_fzf_ok)    echo "fzf encontrado (TUI completa: menu, preview, teclas)" ;;
+    en:dr_fzf_ok)    echo "fzf found (full TUI: menu, preview, hotkeys)" ;;
+    pt:dr_fzf_no)    echo "fzf não encontrado" ;;
+    en:dr_fzf_no)    echo "fzf not found" ;;
+    pt:dr_fzf_hint)  echo "brew install fzf — sem ele cai num menu numerado" ;;
+    en:dr_fzf_hint)  echo "brew install fzf — without it aimx falls back to a numbered menu" ;;
+    pt:dr_jq_ok)     echo "jq encontrado (busca com preview)" ;;
+    en:dr_jq_ok)     echo "jq found (search results with preview)" ;;
+    pt:dr_jq_no)     echo "jq não encontrado" ;;
+    en:dr_jq_no)     echo "jq not found" ;;
+    pt:dr_jq_hint)   echo "brew install jq — sem ele a busca mostra lista simples" ;;
+    en:dr_jq_hint)   echo "brew install jq — without it search prints a plain list" ;;
+    pt:dr_git_ok)    echo "git encontrado" ;;
+    en:dr_git_ok)    echo "git found" ;;
+    pt:dr_git_no)    echo "git não encontrado" ;;
+    en:dr_git_no)    echo "git not found" ;;
+    pt:dr_git_hint)  echo "o escopo de 'páginas recentes' fica menos preciso sem ele" ;;
+    en:dr_git_hint)  echo "recent-pages scoping is less precise without it" ;;
+    pt:dr_path_ok)   echo "aimx no PATH:" ;;
+    en:dr_path_ok)   echo "aimx on PATH:" ;;
+    pt:dr_path_no)   echo "aimx fora do PATH" ;;
+    en:dr_path_no)   echo "aimx not on PATH" ;;
+    pt:dr_path_hint) echo "faça o symlink de bin/aimx num dir do PATH (veja README / install.sh)" ;;
+    en:dr_path_hint) echo "symlink bin/aimx into a PATH dir (see README / install.sh)" ;;
+    pt:dr_lbin_ok)   echo "~/.local/bin está no PATH" ;;
+    en:dr_lbin_ok)   echo "~/.local/bin is on PATH" ;;
+    pt:dr_lbin_no)   echo "~/.local/bin fora do PATH" ;;
+    en:dr_lbin_no)   echo "~/.local/bin not on PATH" ;;
+    pt:dr_lbin_hint) echo "adicione ao PATH, ou instale o aimx noutro dir do PATH" ;;
+    en:dr_lbin_hint) echo "add it, or install aimx elsewhere on PATH" ;;
+    pt:dr_sc_ok)     echo "atalho 'ax' instalado" ;;
+    en:dr_sc_ok)     echo "'ax' shortcut installed" ;;
+    pt:dr_sc_no)     echo "atalho 'ax' não encontrado" ;;
+    en:dr_sc_no)     echo "'ax' shortcut not found" ;;
+    pt:dr_sc_notmpl) echo "sem template de atalho — chame 'aimx' direto, ou crie seu alias" ;;
+    en:dr_sc_notmpl) echo "no shortcut template — call 'aimx' directly, or add your own alias" ;;
+    pt:dr_scope_ok)  echo "escopo atual:" ;;
+    en:dr_scope_ok)  echo "current scope:" ;;
+    pt:dr_scope_no)  echo "escopo não resolvido aqui" ;;
+    en:dr_scope_no)  echo "scope not resolved here" ;;
+    pt:dr_scope_hint) echo "rode dentro de um projeto (repo git / .ai-memory.toml)" ;;
+    en:dr_scope_hint) echo "run inside a project (a git repo / .ai-memory.toml)" ;;
+    pt:dr_lang)      echo "idioma:" ;;
+    en:dr_lang)      echo "language:" ;;
+    *) echo "$1" ;;
+  esac
+}
+
 has() { command -v "$1" >/dev/null 2>&1; }
 has_fzf() { has fzf; }
-
-# Strip the CLI's log noise (the "INFO ... ai-memory starting" line).
 clean() { grep -vaE 'ai-memory starting|[0-9]{4}-[0-9]{2}-[0-9]{2}T.* INFO'; }
-pause() { echo; read -r -n1 -s -p "${DIM}— enter to go back —${RESET}"; echo; }
+pause() { echo; read -r -n1 -s -p "${DIM}$(t pause)${RESET}"; echo; }
 ask()   { local a; read -r -p "$1" a; printf '%s' "$a"; }
 
-# Resolved once at startup (empty-safe; actions tolerate blanks).
 DD=""; SCOPE=""; PROJ=""
 resolve_context() {
   DD="$("$AIM" status 2>/dev/null | sed -n 's/^[[:space:]]*data-dir:[[:space:]]*//p')"
@@ -39,7 +176,6 @@ resolve_context() {
   PROJ="${SCOPE#*/}"
 }
 
-# ── locate the current project's wiki directory ─────────────────────────────
 project_dir() {
   [ -n "$DD" ] || return 1
   local root meta; root="$(git rev-parse --show-toplevel 2>/dev/null || true)"
@@ -57,7 +193,6 @@ project_dir() {
   return 1
 }
 
-# "mtime abspath" for every page .md (works on macOS/BSD and GNU/Linux).
 list_recent() {
   local d="$1"
   if stat -f '%m' . >/dev/null 2>&1; then
@@ -67,39 +202,37 @@ list_recent() {
   fi | sort -rn
 }
 
-# ── dashboard ───────────────────────────────────────────────────────────────
 dashboard() {
   clear
   local tmp; tmp="$(mktemp)"
-  echo "${CYAN}${BOLD}  ai-memory${RESET}  ${DIM}·${RESET}  $(pwd)  ${DIM}·  aimx v$VERSION${RESET}"
+  echo "${CYAN}${BOLD}  ai-memory${RESET}  ${DIM}·${RESET}  $(pwd)  ${DIM}·  aimx v$VERSION ($AIMX_LANG)${RESET}"
   echo "${DIM}────────────────────────────────────────────────────────────${RESET}"
   if "$AIM" workstreams >"$tmp" 2>/dev/null; then
     clean <"$tmp" | sed "s/^/  /"
   else
-    echo "  ${YELLOW}no managed workstreams in this checkout${RESET}"
+    echo "  ${YELLOW}$(t no_ws)${RESET}"
   fi
   echo
   if "$AIM" status >"$tmp" 2>/dev/null; then
     grep -E 'server:|pages:|sessions:|observations:' "$tmp" | sed "s/^/  ${GREEN}●${RESET} /"
   else
-    echo "  ${RED}● server did not respond${RESET} (open the AI Memory app)"
+    echo "  ${RED}● $(t no_server)${RESET}"
   fi
   local h; h="$("$AIM" handoffs 2>/dev/null | clean | grep -caE 'id:' || true)"
-  echo "  ${GREEN}●${RESET} open handoffs: ${h:-0}"
+  echo "  ${GREEN}●${RESET} $(t handoffs_lbl) ${h:-0}"
   echo "${DIM}────────────────────────────────────────────────────────────${RESET}"
   rm -f "$tmp"
 }
 
-# ── actions ─────────────────────────────────────────────────────────────────
 action_search() {
-  local q; q="$(ask 'Search (FTS5): ')"; [ -z "$q" ] && return
+  local q; q="$(ask "$(t ask_search)")"; [ -z "$q" ] && return
   local json; json="$("$AIM" search --json -n 40 "$q" 2>/dev/null | clean)"
-  if [ -z "$json" ] || [ "$json" = "[]" ]; then echo "nothing found for: $q"; pause; return; fi
+  if [ -z "$json" ] || [ "$json" = "[]" ]; then echo "$(t nothing) $q"; pause; return; fi
   if has_fzf && has jq; then
     local sel path
     sel="$(printf '%s' "$json" | jq -r '.[] | "\(.path)\t\(.title)"' \
          | fzf --ansi --delimiter='\t' --with-nth=2 --height=90% --reverse \
-               --prompt="result › " --header="Enter opens the page · Esc back" \
+               --prompt="$(t res_prompt)" --header="$(t res_header)" \
                --preview "$AIM read-page --path {1} 2>/dev/null" \
                --preview-window=right:62%:wrap)"
     path="$(printf '%s' "$sel" | cut -f1)"
@@ -111,13 +244,13 @@ action_search() {
 
 action_recent() {
   resolve_context
-  local pdir; pdir="$(project_dir)" || { echo "no pages for project '${PROJ:-?}' yet."; pause; return; }
+  local pdir; pdir="$(project_dir)" || { echo "$(t no_pages_proj) ${PROJ:-?}"; pause; return; }
   local list; list="$(list_recent "$pdir" | sed 's/^[0-9]*[[:space:]]//' | sed "s#^$pdir/##")"
-  [ -z "$list" ] && { echo "no pages yet."; pause; return; }
+  [ -z "$list" ] && { echo "$(t no_pages)"; pause; return; }
   if has_fzf; then
     local sel
     sel="$(printf '%s\n' "$list" | fzf --height=90% --reverse \
-            --prompt="page (recent) › " --header="Enter opens · Esc back" \
+            --prompt="$(t page_prompt)" --header="$(t page_header)" \
             --preview "cat '$pdir'/{}" --preview-window=right:62%:wrap)"
     [ -n "$sel" ] && eval "$PAGER_CMD" "'$pdir/$sel'"
   else
@@ -125,46 +258,34 @@ action_recent() {
   fi
 }
 
-action_read()    { local q; q="$(ask 'Page (query or path): ')"; [ -z "$q" ] && return
+action_read()    { local q; q="$(ask "$(t ask_page)")"; [ -z "$q" ] && return
                    "$AIM" read-page "$q" 2>/dev/null | clean | eval "$PAGER_CMD"; }
-action_new()     { local n; n="$(ask 'Workstream name: ')"; [ -z "$n" ] && return
+action_new()     { local n; n="$(ask "$(t ask_wsname)")"; [ -z "$n" ] && return
                    "$AIM" run --new "$n" claude; }
 action_harness() { local h; h="$(printf 'claude\ncodex\ngemini\nopencode\nkimi' \
                    | { has_fzf && fzf --height=40% --reverse --prompt='harness › ' || cat; })"
                    [ -n "$h" ] && "$AIM" run "$h"; }
 
-MENU='🔎  Search the wiki (FTS)
-🕑  Recent pages (preview)
-📄  Read a wiki page
-🧵  Workstreams in this repo
-▶️   Resume a workstream (pick from list)
-✨  New workstream (name the task)
-🔁  Continue the last one (from anywhere)
-🚀  Open in another harness (codex / gemini / …)
-✏️   Rename a workstream
-📜  Search the workstream ledger
-🤝  Open handoffs
-📊  Server status
-🗂   All projects on the server
-❌  Quit'
+ACTIONS="search recent read workstreams resume new continue harness rename ledger handoffs status projects quit"
+build_menu() { local k; for k in $ACTIONS; do printf '%s\t%s\n' "$k" "$(t "menu_$k")"; done; }
 
 run_action() {
   case "$1" in
-    *Search\ the\ wiki*)        action_search ;;
-    *Recent\ pages*)            action_recent ;;
-    *Read\ a\ wiki\ page*)      action_read ;;
-    *Workstreams\ in\ this*)    echo; "$AIM" workstreams 2>/dev/null | clean; pause ;;
-    *Resume\ a\ workstream*)    "$AIM" resume ;;
-    *New\ workstream*)          action_new ;;
-    *Continue\ the\ last*)      "$AIM" continue ;;
-    *another\ harness*)         action_harness ;;
-    *Rename\ a\ workstream*)    "$AIM" rename-workstream; pause ;;
-    *workstream\ ledger*)       local q; q="$(ask 'Search the ledger: ')"; echo
-                                "$AIM" workstream-search "$q" 2>/dev/null | clean; pause ;;
-    *Open\ handoffs*)           echo; "$AIM" handoffs 2>/dev/null | clean; pause ;;
-    *Server\ status*)           echo; "$AIM" status 2>/dev/null | clean; pause ;;
-    *All\ projects*)            echo; "$AIM" list-projects 2>/dev/null | clean; pause ;;
-    *Quit*|'')                  return 1 ;;
+    search)      action_search ;;
+    recent)      action_recent ;;
+    read)        action_read ;;
+    workstreams) echo; "$AIM" workstreams 2>/dev/null | clean; pause ;;
+    resume)      "$AIM" resume ;;
+    new)         action_new ;;
+    continue)    "$AIM" continue ;;
+    harness)     action_harness ;;
+    rename)      "$AIM" rename-workstream; pause ;;
+    ledger)      local q; q="$(ask "$(t ask_ledger)")"; echo
+                 "$AIM" workstream-search "$q" 2>/dev/null | clean; pause ;;
+    handoffs)    echo; "$AIM" handoffs 2>/dev/null | clean; pause ;;
+    status)      echo; "$AIM" status 2>/dev/null | clean; pause ;;
+    projects)    echo; "$AIM" list-projects 2>/dev/null | clean; pause ;;
+    quit|'')     return 1 ;;
   esac
   return 0
 }
@@ -175,12 +296,11 @@ panel() {
     dashboard
     if has_fzf; then
       local out key choice
-      out="$(printf '%s\n' "$MENU" | fzf --ansi --height=80% --reverse \
-              --prompt='ai-memory › ' \
-              --header='Enter selects · ^R resume · ^N new · ^F search · Esc quit' \
+      out="$(build_menu | fzf --ansi --delimiter='\t' --with-nth=2 --height=80% --reverse \
+              --prompt='ai-memory › ' --header="$(t menu_header)" \
               --expect=ctrl-r,ctrl-n,ctrl-f)" || break
       key="$(printf '%s' "$out" | sed -n 1p)"
-      choice="$(printf '%s' "$out" | sed -n 2p)"
+      choice="$(printf '%s' "$out" | sed -n 2p | cut -f1)"
       case "$key" in
         ctrl-r) "$AIM" resume; continue ;;
         ctrl-n) action_new; continue ;;
@@ -188,83 +308,63 @@ panel() {
       esac
       run_action "$choice" || break
     else
-      echo "Choose:"
-      printf '%s\n' "$MENU" | sed '/^$/d' | nl -w2 -s') '
-      local n; n="$(ask '> ')"
-      run_action "$(printf '%s\n' "$MENU" | sed -n "${n}p")" || break
+      echo "$(t choose)"
+      build_menu | cut -f2 | nl -w2 -s') '
+      local n; n="$(ask "$(t ask_num)")"
+      run_action "$(build_menu | sed -n "${n}p" | cut -f1)" || break
     fi
   done
   clear
 }
 
-# ── doctor ──────────────────────────────────────────────────────────────────
 doctor() {
   local ok=0 warn=0 fail=0
   pass() { printf '  %s✔%s %s\n' "$GREEN" "$RESET" "$1"; ok=$((ok+1)); }
   wrn()  { printf '  %s!%s %s%s\n' "$YELLOW" "$RESET" "$1" "${2:+  → $2}"; warn=$((warn+1)); }
   err()  { printf '  %s✖%s %s%s\n' "$RED" "$RESET" "$1" "${2:+  → $2}"; fail=$((fail+1)); }
 
-  echo "${BOLD}aimx doctor${RESET}  (v$VERSION)"
+  echo "${BOLD}aimx doctor${RESET}  (v$VERSION · $AIMX_LANG) — $(t dr_title)"
   echo "${DIM}────────────────────────────────────────────────────────────${RESET}"
 
-  # bash
   pass "bash $BASH_VERSION"
+  pass "$(t dr_lang) $AIMX_LANG"
 
-  # ai-memory
-  if has "$AIM"; then
-    pass "ai-memory found: $("$AIM" --version 2>/dev/null | head -1)"
-  else
-    err "ai-memory not on PATH" "install it: https://github.com/akitaonrails/ai-memory"
-  fi
+  if has "$AIM"; then pass "$(t dr_aim_ok) $("$AIM" --version 2>/dev/null | head -1)"
+  else err "$(t dr_aim_no)" "$(t dr_aim_hint)"; fi
 
-  # server reachable
   if "$AIM" status >/dev/null 2>&1; then
     local pages; pages="$("$AIM" status 2>/dev/null | sed -n 's/^[[:space:]]*pages:[[:space:]]*\([0-9]*\).*/\1/p')"
-    pass "server reachable (pages: ${pages:-?})"
-  else
-    wrn "server not reachable" "start it (open the AI Memory app) or set AI_MEMORY_SERVER_URL"
-  fi
+    pass "$(t dr_srv_ok) (pages: ${pages:-?})"
+  else wrn "$(t dr_srv_no)" "$(t dr_srv_hint)"; fi
 
-  # fzf (menu UI + preview + hotkeys)
-  if has fzf; then pass "fzf found (full TUI: menu, preview, hotkeys)"
-  else wrn "fzf not found" "brew install fzf — without it aimx falls back to a numbered menu"; fi
+  if has fzf; then pass "$(t dr_fzf_ok)"; else wrn "$(t dr_fzf_no)" "$(t dr_fzf_hint)"; fi
+  if has jq;  then pass "$(t dr_jq_ok)";  else wrn "$(t dr_jq_no)"  "$(t dr_jq_hint)";  fi
+  if has git; then pass "$(t dr_git_ok)"; else wrn "$(t dr_git_no)" "$(t dr_git_hint)"; fi
 
-  # jq (search preview)
-  if has jq; then pass "jq found (search results with preview)"
-  else wrn "jq not found" "brew install jq — without it search prints a plain list"; fi
+  if has aimx; then pass "$(t dr_path_ok) $(command -v aimx)"
+  else wrn "$(t dr_path_no)" "$(t dr_path_hint)"; fi
 
-  # git (project scoping fallback)
-  if has git; then pass "git found"
-  else wrn "git not found" "recent-pages scoping is less precise without it"; fi
-
-  # aimx itself on PATH
-  if has aimx; then pass "aimx on PATH: $(command -v aimx)"
-  else wrn "aimx not on PATH" "symlink bin/aimx into a PATH dir (see README / install.sh)"; fi
-
-  # ~/.local/bin on PATH?
   case ":$PATH:" in
-    *":$HOME/.local/bin:"*) pass "~/.local/bin is on PATH" ;;
-    *) wrn "~/.local/bin not on PATH" "add it, or install aimx elsewhere on PATH" ;;
+    *":$HOME/.local/bin:"*) pass "$(t dr_lbin_ok)" ;;
+    *) wrn "$(t dr_lbin_no)" "$(t dr_lbin_hint)" ;;
   esac
 
-  # shell shortcut 'ax'
   local sh; sh="$(basename "${SHELL:-}")"
   case "$sh" in
     fish)
       if [ -f "$HOME/.config/fish/functions/ax.fish" ] || grep -rqs 'function ax' "$HOME/.config/fish" 2>/dev/null
-      then pass "fish shortcut 'ax' installed"
-      else wrn "fish shortcut 'ax' not found" "cp shell/aimx.fish ~/.config/fish/functions/ax.fish"; fi ;;
+      then pass "fish: $(t dr_sc_ok)"
+      else wrn "fish: $(t dr_sc_no)" "cp shell/aimx.fish ~/.config/fish/functions/ax.fish"; fi ;;
     zsh)
       if grep -qs 'aimx' "$HOME/.zshrc" 2>/dev/null
-      then pass "zsh shortcut 'ax' installed"
-      else wrn "zsh shortcut 'ax' not found" "add: source <repo>/shell/aimx.zsh  to ~/.zshrc"; fi ;;
-    *) wrn "shell '$sh' — no shortcut template" "call 'aimx' directly, or add your own alias" ;;
+      then pass "zsh: $(t dr_sc_ok)"
+      else wrn "zsh: $(t dr_sc_no)" "source <repo>/shell/aimx.zsh  →  ~/.zshrc"; fi ;;
+    *) wrn "$sh: $(t dr_sc_notmpl)" ;;
   esac
 
-  # scope resolution
   resolve_context
-  if [ -n "$SCOPE" ]; then pass "current scope: $SCOPE"
-  else wrn "scope not resolved here" "run inside a project (a git repo / .ai-memory.toml)"; fi
+  if [ -n "$SCOPE" ]; then pass "$(t dr_scope_ok) $SCOPE"
+  else wrn "$(t dr_scope_no)" "$(t dr_scope_hint)"; fi
 
   echo "${DIM}────────────────────────────────────────────────────────────${RESET}"
   printf '  %s%d ok%s · %s%d warn%s · %s%d fail%s\n' \
@@ -277,18 +377,29 @@ usage() {
 aimx v$VERSION — interactive panel for ai-memory
 
 Usage:
-  aimx            open the panel in the current project (cwd)
-  aimx doctor     verify prerequisites and wiring
-  aimx --help     this help
-  aimx --version  print version
+  aimx                open the panel in the current project (cwd)
+  aimx doctor         verify prerequisites and wiring
+  aimx --lang pt|en   language for this run (default: pt)
+  aimx --help         this help
+  aimx --version      print version
 
 Env:
-  AIM_BIN   path to the ai-memory binary (default: ai-memory)
-  PAGER     pager for pages (default: less -R)
+  AIMX_LANG   default language: pt (default) or en
+  AIM_BIN     path to the ai-memory binary (default: ai-memory)
+  PAGER       pager for pages (default: less -R)
 
 Menu hotkeys:  ^R resume · ^N new workstream · ^F search
 EOF
 }
+
+# ── argument parsing (language flag can precede the subcommand) ─────────────
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -l|--lang) shift; AIMX_LANG="$(normalize_lang "${1:-}")"; shift || true ;;
+    --lang=*)  AIMX_LANG="$(normalize_lang "${1#*=}")"; shift ;;
+    *) break ;;
+  esac
+done
 
 case "${1:-}" in
   doctor)        doctor ;;
