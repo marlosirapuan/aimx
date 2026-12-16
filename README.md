@@ -29,8 +29,8 @@ ai-memory CLI:
 | 📜 Search the workstream ledger | `ai-memory workstream-search` |
 | 🤝 Open handoffs | `ai-memory handoffs` |
 | 📊 Server status | `ai-memory status` |
-| 🗂 All projects | `ai-memory list-projects` |
-| 🏷 This project's workspace | shows the `.ai-memory.toml` marker, or creates one with `ai-memory project init` |
+| 🗂 All projects | `ai-memory list-projects`, grouped by workspace with the current scope marked (raw table without jq) |
+| 🏷 This project's workspace | shows the `.ai-memory.toml` marker, or creates one in an existing or new workspace |
 
 **Menu hotkeys:** `^R` resume · `^N` new workstream · `^F` search.
 **Preview:** search results and recent pages render in a side panel while you
@@ -43,13 +43,28 @@ being when a project is assigned to it, and the way to assign one is the
 `.ai-memory.toml` marker at the checkout root. The **🏷 workspace** entry:
 
 - **marker found** — prints it (path and contents);
-- **no marker** — explains where it would go and, if you confirm, runs
-  `ai-memory project init`, which asks for workspace and project and never
-  overwrites an existing marker. Commit the file so every checkout and worktree
-  routes the same way.
+- **no marker** — shows where it would go and lets you pick:
+  - an **existing workspace** (listed from `ai-memory list-projects`, needs jq),
+  - a **new workspace** (you type the name), or
+  - `ai-memory project init`, to answer its own prompts instead.
+
+  For a workspace you picked, aimx asks the project name (Enter keeps the
+  derived one), shows the file, and writes it only after you confirm. Names
+  must match `^[a-z0-9][a-z0-9._-]*$`, as ai-memory recommends. Like
+  `project init`, it writes only `workspace` and `project` and never
+  overwrites an existing marker. Commit the file so every checkout and
+  worktree routes the same way.
 
 Changing the workspace only affects new captures: memory already recorded stays
-in the old workspace until you move it with `ai-memory move-project`.
+in the old workspace until you move it with `ai-memory move-project`. When the
+project already has memory under its old scope (same project name), aimx says
+so after writing the marker and offers to run `move-project` right there. The
+move is irreversible and has no dry run, so aimx first says which kind it will
+be — a **full move** (pages, sessions, observations, handoffs and history come
+along) or a **merge** when the destination already has that project (only
+durable pages are copied and the source is purged) — and runs it only if you
+type the destination workspace name. Anything else skips it and prints the
+command for later.
 
 ## Requirements
 

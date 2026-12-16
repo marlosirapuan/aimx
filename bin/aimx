@@ -17,7 +17,7 @@
 # Project: https://github.com/marlosirapuan/aimx
 set -uo pipefail
 
-VERSION="0.4.0"
+VERSION="0.5.0"
 AIM="${AIM_BIN:-ai-memory}"
 PAGER_CMD="${PAGER:-less -R}"
 
@@ -91,16 +91,67 @@ t() {
     en:wsp_move)     echo "Changing the workspace here only affects new captures; existing memory stays in the old workspace (ai-memory move-project)." ;;
     pt:wsp_none)     echo "Este projeto não tem .ai-memory.toml — o escopo atual é derivado automaticamente." ;;
     en:wsp_none)     echo "This project has no .ai-memory.toml — the current scope is derived automatically." ;;
-    pt:wsp_explain)  echo "O 'ai-memory project init' vai perguntar workspace e project e gravar o marker em:" ;;
-    en:wsp_explain)  echo "'ai-memory project init' will ask for workspace and project and write the marker to:" ;;
+    pt:wsp_explain)  echo "O marker será gravado em:" ;;
+    en:wsp_explain)  echo "The marker will be written to:" ;;
     pt:wsp_commit)   echo "Dica: faça commit do arquivo para todo checkout/worktree usar o mesmo escopo." ;;
     en:wsp_commit)   echo "Tip: commit the file so every checkout/worktree routes to the same scope." ;;
-    pt:wsp_ask)      echo "Criar agora? [s/N] " ;;
-    en:wsp_ask)      echo "Create it now? [y/N] " ;;
+    pt:wsp_prompt)   echo "workspace › " ;;
+    en:wsp_prompt)   echo "workspace › " ;;
+    pt:wsp_header)   echo "Escolha o workspace deste projeto · Esc cancela" ;;
+    en:wsp_header)   echo "Pick this project's workspace · Esc cancels" ;;
+    pt:wsp_opt_new)  echo "✚  Novo workspace…" ;;
+    en:wsp_opt_new)  echo "✚  New workspace…" ;;
+    pt:wsp_opt_init) echo "⚙  Responder às perguntas do 'ai-memory project init'" ;;
+    en:wsp_opt_init) echo "⚙  Answer 'ai-memory project init' prompts instead" ;;
+    pt:ask_wsp_new)  echo "Nome do novo workspace: " ;;
+    en:ask_wsp_new)  echo "New workspace name: " ;;
+    pt:ask_proj)     echo "Nome do project" ;;
+    en:ask_proj)     echo "Project name" ;;
+    pt:bad_name)     echo "nome inválido — use letras minúsculas, números, '.', '_' ou '-' (começando por letra ou número):" ;;
+    en:bad_name)     echo "invalid name — use lowercase letters, digits, '.', '_' or '-' (starting with a letter or digit):" ;;
+    pt:wsp_preview)  echo "Conteúdo a gravar em" ;;
+    en:wsp_preview)  echo "Contents to write to" ;;
+    pt:wsp_confirm)  echo "Gravar? [s/N] " ;;
+    en:wsp_confirm)  echo "Write it? [y/N] " ;;
+    pt:wsp_exists)   echo "já existe um .ai-memory.toml aí — nada foi alterado:" ;;
+    en:wsp_exists)   echo "a .ai-memory.toml already exists there — nothing was changed:" ;;
+    pt:wsp_now)      echo "escopo agora:" ;;
+    en:wsp_now)      echo "scope now:" ;;
+    pt:wsp_left)     echo "A memória já gravada continua em" ;;
+    en:wsp_left)     echo "Memory already recorded stays in" ;;
+    pt:wsp_left_cmd) echo "Para levá-la junto (irreversível):" ;;
+    en:wsp_left_cmd) echo "To bring it along (irreversible):" ;;
+    pt:mv_offer)     echo "Posso mover agora. Isso é IRREVERSÍVEL:" ;;
+    en:mv_offer)     echo "I can move it now. This is IRREVERSIBLE:" ;;
+    pt:mv_true)      echo "move completo — páginas, sessões, observações, handoffs e histórico vão juntos." ;;
+    en:mv_true)      echo "full move — pages, sessions, observations, handoffs and history all come along." ;;
+    pt:mv_merge)     echo "já existe no destino: FUSÃO — só as páginas duráveis são copiadas e a origem é APAGADA (sessões e histórico da origem se perdem)." ;;
+    en:mv_merge)     echo "already exists at the destination: MERGE — only durable pages are copied and the source is PURGED (its sessions and history are lost)." ;;
+    pt:mv_ask)       echo "Para mover, digite o nome do workspace de destino (%s); Enter pula: " ;;
+    en:mv_ask)       echo "To move, type the destination workspace name (%s); Enter skips: " ;;
+    pt:mv_skip)      echo "Nada foi movido. Para mover depois:" ;;
+    en:mv_skip)      echo "Nothing was moved. To move it later:" ;;
+    pt:mv_ok)        echo "Projeto movido:" ;;
+    en:mv_ok)        echo "Project moved:" ;;
+    pt:mv_fail)      echo "O move-project falhou (saída acima); nada foi alterado pelo aimx." ;;
+    en:mv_fail)      echo "move-project failed (output above); aimx changed nothing." ;;
     pt:wsp_created)  echo "Marker criado:" ;;
     en:wsp_created)  echo "Marker created:" ;;
     pt:wsp_notmade)  echo "Nenhum marker foi criado." ;;
     en:wsp_notmade)  echo "No marker was created." ;;
+    # all projects (grouped by workspace)
+    pt:prj_one)      echo "projeto" ;;
+    en:prj_one)      echo "project" ;;
+    pt:prj_many)     echo "projetos" ;;
+    en:prj_many)     echo "projects" ;;
+    pt:prj_page)     echo "pág." ;;
+    en:prj_page)     echo "page" ;;
+    pt:prj_pages)    echo "pág." ;;
+    en:prj_pages)    echo "pages" ;;
+    pt:prj_current)  echo "● = escopo atual" ;;
+    en:prj_current)  echo "● = current scope" ;;
+    pt:prj_none)     echo "nenhum projeto no servidor ainda." ;;
+    en:prj_none)     echo "no projects on the server yet." ;;
     # prompts
     pt:ask_search)   echo "Busca (FTS5): " ;;
     en:ask_search)   echo "Search (FTS5): " ;;
@@ -197,8 +248,10 @@ resolve_context() {
   DD="$("$AIM" status 2>/dev/null | sed -n 's/^[[:space:]]*data-dir:[[:space:]]*//p')"
   # "ai-memory: scope W/P (… from <marker>)" is printed even when the scope does
   # not exist on the server yet (fresh marker), so prefer it over the header.
+  # A project the server does not know yet only shows up in the 404 error.
   SCOPE="$("$AIM" workstreams 2>&1 | sed -n -e 's/^ai-memory: scope \([^ ]*\) .*/\1/p' \
-                                            -e 's/^Managed workstreams for \([^ ]*\):.*/\1/p' | head -1)"
+              -e 's/^Managed workstreams for \([^ ]*\):.*/\1/p' \
+              -e "s/.*project '\([^']*\)' not found in workspace '\([^']*\)'.*/\2\/\1/p" | head -1)"
   PROJ="${SCOPE#*/}"
 }
 
@@ -324,8 +377,133 @@ action_harness() { local h; h="$(printf 'claude\ncodex\ngemini\nopencode\nkimi' 
                    | { has_fzf && fzf --height=40% --reverse --prompt='harness › ' || cat; })"
                    [ -n "$h" ] && "$AIM" run "$h"; }
 
-# action_workspace — show this checkout's .ai-memory.toml, or create one with
-# `ai-memory project init` (interactive; never overwrites an existing marker).
+# valid_name NAME — the naming rule ai-memory recommends for workspace/project.
+valid_name() { printf '%s' "$1" | grep -Eq '^[a-z0-9][a-z0-9._-]*$'; }
+
+# projects_tsv — "workspace<TAB>project" for every project on the server (needs jq).
+projects_tsv() {
+  has jq || return 1
+  "$AIM" list-projects --json 2>/dev/null \
+    | jq -r '.[] | [.workspace_name, .project_name] | @tsv' 2>/dev/null
+}
+
+# pick_workspace — prints a chosen workspace name, "@init" to defer to
+# `ai-memory project init`, or nothing when cancelled.
+pick_workspace() {
+  local rows menu sel kind val
+  rows="$(projects_tsv)"
+  menu="$(
+    printf '%s\n' "$rows" | awk -F'\t' -v one="$(t prj_one)" -v many="$(t prj_many)" '
+      NF { n[$1]++ } END { for (w in n) printf "ws\t%s\t🗂  %s  · %d %s\n", w, w, n[w], (n[w] == 1 ? one : many) }' | sort -t$'\t' -k2,2
+    printf 'new\t\t%s\n'  "$(t wsp_opt_new)"
+    printf 'init\t\t%s\n' "$(t wsp_opt_init)"
+  )"
+  if has_fzf; then
+    sel="$(printf '%s\n' "$menu" | fzf --delimiter='\t' --with-nth=3 --height=50% --reverse \
+            --prompt="$(t wsp_prompt)" --header="$(t wsp_header)")" || return 0
+  else
+    printf '%s\n' "$menu" | cut -f3 | nl -w2 -s') ' >&2
+    local n; n="$(ask "$(t ask_num)")"
+    case "$n" in ''|*[!0-9]*) return 0 ;; esac
+    sel="$(printf '%s\n' "$menu" | sed -n "${n}p")"
+  fi
+  kind="$(printf '%s' "$sel" | cut -f1)"; val="$(printf '%s' "$sel" | cut -f2)"
+  case "$kind" in
+    ws)   printf '%s' "$val" ;;
+    init) printf '@init' ;;
+    new)  val="$(ask "$(t ask_wsp_new)")"
+          while [ -n "$val" ] && ! valid_name "$val"; do
+            echo "${YELLOW}$(t bad_name)${RESET}" >&2; val="$(ask "$(t ask_wsp_new)")"
+          done
+          printf '%s' "$val" ;;
+  esac
+}
+
+# run_project_init — defer to ai-memory's own interactive prompts.
+run_project_init() {
+  echo
+  trap ':' INT   # Ctrl-C cancels project init, not the panel.
+  "$AIM" project init
+  trap - INT
+  echo
+  local m
+  if m="$(find_marker)"; then echo "${GREEN}$(t wsp_created)${RESET} $(tildify "$m")"
+  else echo "${YELLOW}$(t wsp_notmade)${RESET}"; fi
+}
+
+# write_marker WS — ask the project name, preview, confirm, then write the
+# marker without ever overwriting one (noclobber), like `project init`.
+write_marker() {
+  local ws="$1" old="$SCOPE" def="" proj f
+  valid_name "$PROJ" && def="$PROJ"   # offer the derived name only if it is valid
+  while :; do
+    proj="$(ask "$(t ask_proj)${def:+ [$def]}: ")"; proj="${proj:-$def}"
+    [ -z "$proj" ] && { echo "${YELLOW}$(t wsp_notmade)${RESET}"; return; }
+    valid_name "$proj" && break
+    echo "${YELLOW}$(t bad_name)${RESET}"
+  done
+  f="$(marker_root)/.ai-memory.toml"
+  echo
+  echo "$(t wsp_preview) ${BOLD}$(tildify "$f")${RESET}:"
+  echo "${DIM}────────────────────────────────────────────────────────────${RESET}"
+  printf '  workspace = "%s"\n  project = "%s"\n' "$ws" "$proj"
+  echo "${DIM}────────────────────────────────────────────────────────────${RESET}"
+  local a; a="$(ask "$(t wsp_confirm)")"
+  case "$a" in s|S|y|Y|sim|yes) ;; *) echo "${YELLOW}$(t wsp_notmade)${RESET}"; return ;; esac
+  if ! ( set -C; printf 'workspace = "%s"\nproject = "%s"\n' "$ws" "$proj" >"$f" ) 2>/dev/null; then
+    echo "${YELLOW}$(t wsp_exists)${RESET} $(tildify "$f")"; return
+  fi
+  echo; echo "${GREEN}$(t wsp_created)${RESET} $(tildify "$f")"
+  resolve_context
+  echo "  $(t wsp_now) ${BOLD}${SCOPE:-$ws/$proj}${RESET}"
+  # The old scope's memory does not follow the marker: say so, with the command.
+  if [ -n "$old" ] && [ "$old" != "$ws/$proj" ] \
+     && projects_tsv | grep -qxF "$(printf '%s\t%s' "${old%%/*}" "${old#*/}")"; then
+    echo
+    echo "${YELLOW}$(t wsp_left) ${old}.${RESET}"
+    if [ "${old#*/}" = "$proj" ]; then
+      offer_move "${old%%/*}" "$proj" "$ws"
+    else
+      echo "${DIM}$(t wsp_move)${RESET}"
+    fi
+  fi
+}
+
+# offer_move FROM_WS PROJECT TO_WS — optionally run `ai-memory move-project`.
+# Irreversible, and the CLI has no dry run, so: explain which kind of move it
+# will be, and only run it when the user types the destination workspace name.
+offer_move() {
+  local from="$1" proj="$2" to="$3" a
+  local cmd="ai-memory move-project --from-workspace $from --project $proj --to-workspace $to --confirm"
+  echo
+  echo "${BOLD}$(t mv_offer)${RESET}"
+  echo "  ${from}/${proj}  →  ${BOLD}${to}/${proj}${RESET}"
+  if projects_tsv | grep -qxF "$(printf '%s\t%s' "$to" "$proj")"; then
+    echo "  ${RED}${to}/${proj} $(t mv_merge)${RESET}"
+  else
+    echo "  ${DIM}$(t mv_true)${RESET}"
+  fi
+  echo
+  # shellcheck disable=SC2059
+  a="$(ask "$(printf "$(t mv_ask)" "$to")")"
+  if [ "$a" != "$to" ]; then
+    echo "${DIM}$(t mv_skip)${RESET}"
+    echo "  ${DIM}${cmd}${RESET}"
+    return
+  fi
+  echo
+  if "$AIM" move-project --from-workspace "$from" --project "$proj" \
+       --to-workspace "$to" --confirm 2>&1 | clean; [ "${PIPESTATUS[0]}" -eq 0 ]; then
+    echo; echo "${GREEN}$(t mv_ok)${RESET} ${from}/${proj} → ${to}/${proj}"
+    resolve_context
+  else
+    echo; echo "${RED}$(t mv_fail)${RESET}"
+  fi
+}
+
+# action_workspace — show this checkout's .ai-memory.toml, or create one:
+# pick an existing workspace (or a new one) and write the marker, or defer to
+# `ai-memory project init`. Never overwrites an existing marker.
 action_workspace() {
   echo
   local m; m="$(find_marker)"
@@ -344,17 +522,44 @@ action_workspace() {
   echo "  ${BOLD}$(tildify "$(marker_root)/.ai-memory.toml")${RESET}"
   echo "${DIM}$(t wsp_commit)${RESET}"
   echo
-  local a; a="$(ask "$(t wsp_ask)")"
-  case "$a" in s|S|y|Y|sim|yes) ;; *) return ;; esac
+  local ws; ws="$(pick_workspace)"
+  case "$ws" in
+    '')    return ;;
+    @init) run_project_init; resolve_context ;;
+    *)     write_marker "$ws" ;;
+  esac
+  pause
+}
+
+# action_projects — every project on the server, grouped by workspace, with
+# the current scope marked. Needs jq for the JSON; falls back to the raw table.
+action_projects() {
   echo
-  # Ctrl-C should cancel project init, not kill the panel.
-  trap ':' INT
-  "$AIM" project init
-  trap - INT
-  echo
-  if m="$(find_marker)"; then echo "${GREEN}$(t wsp_created)${RESET} $(tildify "$m")"
-  else echo "${YELLOW}$(t wsp_notmade)${RESET}"; fi
-  resolve_context
+  local json rows
+  if has jq && json="$("$AIM" list-projects --json 2>/dev/null)" \
+     && rows="$(printf '%s' "$json" | jq -r 'sort_by(.workspace_name, .project_name)[]
+          | [.workspace_name, .project_name, (.page_count | tostring),
+             ((.last_updated // "-") | .[0:10])] | @tsv' 2>/dev/null)"; then
+    if [ -z "$rows" ]; then echo "$(t prj_none)"; pause; return; fi
+    printf '%s\n' "$rows" | awk -F'\t' -v cur="$SCOPE" -v b="$BOLD" -v d="$DIM" \
+        -v g="$GREEN" -v r="$RESET" -v one="$(t prj_one)" -v many="$(t prj_many)" \
+        -v pg1="$(t prj_page)" -v pgn="$(t prj_pages)" '
+      { ws[NR]=$1; pr[NR]=$2; pc[NR]=$3; lu[NR]=$4; n[$1]++ }
+      END {
+        for (i = 1; i <= NR; i++) {
+          if (ws[i] != prev) {
+            if (i > 1) print ""
+            printf "  %s%s%s  %s· %d %s%s\n", b, ws[i], r, d, n[ws[i]], (n[ws[i]] == 1 ? one : many), r
+            prev = ws[i]
+          }
+          mark = (ws[i] "/" pr[i] == cur) ? g "●" r : " "
+          printf "   %s %-30s %s%4s %s · %s%s\n", mark, pr[i], d, pc[i], (pc[i] == 1 ? pg1 : pgn), lu[i], r
+        }
+      }'
+    echo; echo "${DIM}  $(t prj_current)${RESET}"
+  else
+    "$AIM" list-projects 2>/dev/null | clean
+  fi
   pause
 }
 
@@ -376,7 +581,7 @@ run_action() {
                  "$AIM" workstream-search "$q" 2>/dev/null | clean; pause ;;
     handoffs)    echo; "$AIM" handoffs 2>/dev/null | clean; pause ;;
     status)      echo; "$AIM" status 2>/dev/null | clean; pause ;;
-    projects)    echo; "$AIM" list-projects 2>/dev/null | clean; pause ;;
+    projects)    action_projects ;;
     workspace)   action_workspace ;;
     quit|'')     return 1 ;;
   esac
