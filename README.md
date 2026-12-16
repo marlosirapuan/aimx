@@ -9,10 +9,11 @@ with everything you can do — so you never have to memorize ai-memory commands.
 
 ## What it does
 
-On launch it prints a **dashboard** — resolved scope (workspace/project),
-whether the server is up and its counters, the workstreams in this checkout,
-and how many handoffs are open — then an **fzf menu** that wraps the ai-memory
-CLI:
+On launch it prints a **dashboard** — resolved scope (workspace/project) and
+where it comes from (a `.ai-memory.toml` marker, the git remote, or the folder
+name), whether the server is up and its counters, the workstreams in this
+checkout, and how many handoffs are open — then an **fzf menu** that wraps the
+ai-memory CLI:
 
 | menu entry | runs |
 |------------|------|
@@ -29,10 +30,26 @@ CLI:
 | 🤝 Open handoffs | `ai-memory handoffs` |
 | 📊 Server status | `ai-memory status` |
 | 🗂 All projects | `ai-memory list-projects` |
+| 🏷 This project's workspace | shows the `.ai-memory.toml` marker, or creates one with `ai-memory project init` |
 
 **Menu hotkeys:** `^R` resume · `^N` new workstream · `^F` search.
 **Preview:** search results and recent pages render in a side panel while you
 navigate; `Enter` opens the full page in your pager.
+
+### Workspaces
+
+ai-memory has no standalone "create workspace" command: a workspace comes into
+being when a project is assigned to it, and the way to assign one is the
+`.ai-memory.toml` marker at the checkout root. The **🏷 workspace** entry:
+
+- **marker found** — prints it (path and contents);
+- **no marker** — explains where it would go and, if you confirm, runs
+  `ai-memory project init`, which asks for workspace and project and never
+  overwrites an existing marker. Commit the file so every checkout and worktree
+  routes the same way.
+
+Changing the workspace only affects new captures: memory already recorded stays
+in the old workspace until you move it with `ai-memory move-project`.
 
 ## Requirements
 

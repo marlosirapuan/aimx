@@ -17,7 +17,7 @@
 # Project: https://github.com/marlosirapuan/aimx
 set -uo pipefail
 
-VERSION="0.3.0"
+VERSION="0.4.0"
 AIM="${AIM_BIN:-ai-memory}"
 PAGER_CMD="${PAGER:-less -R}"
 
@@ -59,6 +59,8 @@ t() {
     en:menu_status)      echo "📊  Server status" ;;
     pt:menu_projects)    echo "🗂   Todos os projetos do servidor" ;;
     en:menu_projects)    echo "🗂   All projects on the server" ;;
+    pt:menu_workspace)   echo "🏷   Workspace deste projeto (.ai-memory.toml)" ;;
+    en:menu_workspace)   echo "🏷   This project's workspace (.ai-memory.toml)" ;;
     pt:menu_quit)        echo "❌  Sair" ;;
     en:menu_quit)        echo "❌  Quit" ;;
     # dashboard / menu chrome
@@ -72,6 +74,33 @@ t() {
     en:handoffs_lbl) echo "open handoffs:" ;;
     pt:pause)        echo "— enter para voltar —" ;;
     en:pause)        echo "— enter to go back —" ;;
+    pt:scope_lbl)    echo "escopo:" ;;
+    en:scope_lbl)    echo "scope:" ;;
+    pt:src_marker)   echo "de" ;;
+    en:src_marker)   echo "from" ;;
+    pt:src_remote)   echo "derivado do remote git" ;;
+    en:src_remote)   echo "derived from the git remote" ;;
+    pt:src_folder)   echo "derivado do nome da pasta" ;;
+    en:src_folder)   echo "derived from the folder name" ;;
+    pt:src_nomarker) echo "sem .ai-memory.toml" ;;
+    en:src_nomarker) echo "no .ai-memory.toml" ;;
+    # workspace action
+    pt:wsp_found)    echo "Marker deste projeto:" ;;
+    en:wsp_found)    echo "This project's marker:" ;;
+    pt:wsp_move)     echo "Mudar o workspace aqui só afeta capturas novas; a memória já gravada fica no workspace antigo (ai-memory move-project)." ;;
+    en:wsp_move)     echo "Changing the workspace here only affects new captures; existing memory stays in the old workspace (ai-memory move-project)." ;;
+    pt:wsp_none)     echo "Este projeto não tem .ai-memory.toml — o escopo atual é derivado automaticamente." ;;
+    en:wsp_none)     echo "This project has no .ai-memory.toml — the current scope is derived automatically." ;;
+    pt:wsp_explain)  echo "O 'ai-memory project init' vai perguntar workspace e project e gravar o marker em:" ;;
+    en:wsp_explain)  echo "'ai-memory project init' will ask for workspace and project and write the marker to:" ;;
+    pt:wsp_commit)   echo "Dica: faça commit do arquivo para todo checkout/worktree usar o mesmo escopo." ;;
+    en:wsp_commit)   echo "Tip: commit the file so every checkout/worktree routes to the same scope." ;;
+    pt:wsp_ask)      echo "Criar agora? [s/N] " ;;
+    en:wsp_ask)      echo "Create it now? [y/N] " ;;
+    pt:wsp_created)  echo "Marker criado:" ;;
+    en:wsp_created)  echo "Marker created:" ;;
+    pt:wsp_notmade)  echo "Nenhum marker foi criado." ;;
+    en:wsp_notmade)  echo "No marker was created." ;;
     # prompts
     pt:ask_search)   echo "Busca (FTS5): " ;;
     en:ask_search)   echo "Search (FTS5): " ;;
@@ -166,8 +195,41 @@ ask()   { local a; read -r -p "$1" a; printf '%s' "$a"; }
 DD=""; SCOPE=""; PROJ=""
 resolve_context() {
   DD="$("$AIM" status 2>/dev/null | sed -n 's/^[[:space:]]*data-dir:[[:space:]]*//p')"
-  SCOPE="$("$AIM" workstreams 2>/dev/null | sed -n 's/^Managed workstreams for \([^ ]*\):.*/\1/p' | head -1)"
+  # "ai-memory: scope W/P (… from <marker>)" is printed even when the scope does
+  # not exist on the server yet (fresh marker), so prefer it over the header.
+  SCOPE="$("$AIM" workstreams 2>&1 | sed -n -e 's/^ai-memory: scope \([^ ]*\) .*/\1/p' \
+                                            -e 's/^Managed workstreams for \([^ ]*\):.*/\1/p' | head -1)"
   PROJ="${SCOPE#*/}"
+}
+
+# find_marker — path of the .ai-memory.toml that applies to the cwd, if any.
+# Mirrors ai-memory's lookup: walk up toward $HOME; outside $HOME stop at the
+# checkout root (or only look in the cwd when there is no checkout).
+find_marker() {
+  local d="$PWD" stop
+  case "$PWD/" in
+    "$HOME"/*) stop="$HOME" ;;
+    *)         stop="$(git rev-parse --show-toplevel 2>/dev/null || echo "$PWD")" ;;
+  esac
+  while :; do
+    [ -f "$d/.ai-memory.toml" ] && { printf '%s\n' "$d/.ai-memory.toml"; return 0; }
+    if [ "$d" = "$stop" ] || [ "$d" = "/" ]; then return 1; fi
+    d="$(dirname "$d")"
+  done
+}
+
+# tildify PATH — shorten $HOME to ~ (portable across bash 3.2 and 5.x).
+tildify() { case "$1" in "$HOME"/*) printf '~%s' "${1#"$HOME"}" ;; *) printf '%s' "$1" ;; esac; }
+
+# marker_root — where `ai-memory project init` writes the marker.
+marker_root() { git rev-parse --show-toplevel 2>/dev/null || pwd; }
+
+# scope_source — one line saying where the current scope comes from.
+scope_source() {
+  local m; m="$(find_marker)" && { echo "$(t src_marker) $(tildify "$m")"; return; }
+  if git remote get-url upstream >/dev/null 2>&1 || git remote get-url origin >/dev/null 2>&1
+  then echo "$(t src_remote) · $(t src_nomarker)"
+  else echo "$(t src_folder) · $(t src_nomarker)"; fi
 }
 
 project_dir() {
@@ -201,8 +263,10 @@ dashboard() {
   local tmp; tmp="$(mktemp)"
   echo "${CYAN}${BOLD}  ai-memory${RESET}  ${DIM}·${RESET}  $(pwd)  ${DIM}·  aimx v$VERSION ($AIMX_LANG)${RESET}"
   echo "${DIM}────────────────────────────────────────────────────────────${RESET}"
+  echo "  ${CYAN}🏷${RESET}  $(t scope_lbl) ${BOLD}${SCOPE:-?}${RESET}  ${DIM}· $(scope_source)${RESET}"
+  echo
   if "$AIM" workstreams >"$tmp" 2>/dev/null; then
-    clean <"$tmp" | sed "s/^/  /"
+    clean <"$tmp" | grep -v '^ai-memory: scope ' | sed "s/^/  /"
   else
     echo "  ${YELLOW}$(t no_ws)${RESET}"
   fi
@@ -260,7 +324,41 @@ action_harness() { local h; h="$(printf 'claude\ncodex\ngemini\nopencode\nkimi' 
                    | { has_fzf && fzf --height=40% --reverse --prompt='harness › ' || cat; })"
                    [ -n "$h" ] && "$AIM" run "$h"; }
 
-ACTIONS="search recent read workstreams resume new continue harness rename ledger handoffs status projects quit"
+# action_workspace — show this checkout's .ai-memory.toml, or create one with
+# `ai-memory project init` (interactive; never overwrites an existing marker).
+action_workspace() {
+  echo
+  local m; m="$(find_marker)"
+  if [ -n "$m" ]; then
+    echo "${BOLD}$(t wsp_found)${RESET} $(tildify "$m")"
+    echo "${DIM}────────────────────────────────────────────────────────────${RESET}"
+    sed 's/^/  /' "$m"
+    echo "${DIM}────────────────────────────────────────────────────────────${RESET}"
+    echo "${DIM}$(t wsp_move)${RESET}"
+    pause; return
+  fi
+  echo "$(t wsp_none)"
+  echo "  $(t scope_lbl) ${BOLD}${SCOPE:-?}${RESET}  ${DIM}· $(scope_source)${RESET}"
+  echo
+  echo "$(t wsp_explain)"
+  echo "  ${BOLD}$(tildify "$(marker_root)/.ai-memory.toml")${RESET}"
+  echo "${DIM}$(t wsp_commit)${RESET}"
+  echo
+  local a; a="$(ask "$(t wsp_ask)")"
+  case "$a" in s|S|y|Y|sim|yes) ;; *) return ;; esac
+  echo
+  # Ctrl-C should cancel project init, not kill the panel.
+  trap ':' INT
+  "$AIM" project init
+  trap - INT
+  echo
+  if m="$(find_marker)"; then echo "${GREEN}$(t wsp_created)${RESET} $(tildify "$m")"
+  else echo "${YELLOW}$(t wsp_notmade)${RESET}"; fi
+  resolve_context
+  pause
+}
+
+ACTIONS="search recent read workstreams resume new continue harness rename ledger handoffs status projects workspace quit"
 build_menu() { local k; for k in $ACTIONS; do printf '%s\t%s\n' "$k" "$(t "menu_$k")"; done; }
 
 run_action() {
@@ -279,6 +377,7 @@ run_action() {
     handoffs)    echo; "$AIM" handoffs 2>/dev/null | clean; pause ;;
     status)      echo; "$AIM" status 2>/dev/null | clean; pause ;;
     projects)    echo; "$AIM" list-projects 2>/dev/null | clean; pause ;;
+    workspace)   action_workspace ;;
     quit|'')     return 1 ;;
   esac
   return 0
@@ -344,7 +443,7 @@ doctor() {
   esac
 
   resolve_context
-  if [ -n "$SCOPE" ]; then pass "$(t dr_scope_ok) $SCOPE"
+  if [ -n "$SCOPE" ]; then pass "$(t dr_scope_ok) $SCOPE  ${DIM}($(scope_source))${RESET}"
   else wrn "$(t dr_scope_no)" "$(t dr_scope_hint)"; fi
 
   echo "${DIM}────────────────────────────────────────────────────────────${RESET}"
