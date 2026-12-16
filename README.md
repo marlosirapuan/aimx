@@ -67,13 +67,24 @@ being when a project is assigned to it, and the way to assign one is the
 Changing the workspace only affects new captures: memory already recorded stays
 in the old workspace until you move it with `ai-memory move-project`. When the
 project already has memory under its old scope (same project name), aimx says
-so after writing the marker and offers to run `move-project` right there. The
-move is irreversible and has no dry run, so aimx first says which kind it will
-be — a **full move** (pages, sessions, observations, handoffs and history come
-along) or a **merge** when the destination already has that project (only
-durable pages are copied and the source is purged) — and runs it only if you
-type the destination workspace name. Anything else skips it and prints the
-command for later.
+so after writing the marker and offers to run `move-project` right there.
+`move-project` has no dry run, so aimx first says which kind of move it will
+be and what can be recovered:
+
+- **full move** (the destination has no project with that name) — the project
+  keeps its id and everything comes along: pages, sessions, observations,
+  handoffs and history. Nothing is lost, and you can undo it by moving it back
+  (aimx prints that command), as long as nothing recreates the project in the
+  old workspace first — a capture under the old scope does.
+- **merge** (the destination already has that project) — only durable pages
+  are copied and the source is purged; it cannot be undone. The source's
+  files (pages and session summaries) stay in the wiki's own git history, in
+  the `pre-move-project` commit, and aimx prints the `git` commands to find
+  and read them. What lives only in the database — the source's sessions,
+  observations and handoffs — is lost for good.
+
+Either way it runs only if you type the destination workspace name. Anything
+else skips it and prints the command for later.
 
 If you keep the workspace and only change the project name (say, a shorter
 one), that is a rename, not a move: aimx offers to run

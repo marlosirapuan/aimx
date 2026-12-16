@@ -17,7 +17,7 @@
 # Project: https://github.com/marlosirapuan/aimx
 set -uo pipefail
 
-VERSION="0.6.0"
+VERSION="0.6.1"
 AIM="${AIM_BIN:-ai-memory}"
 PAGER_CMD="${PAGER:-less -R}"
 
@@ -143,14 +143,34 @@ t() {
     en:wsp_now)      echo "scope now:" ;;
     pt:wsp_left)     echo "A memória já gravada continua em" ;;
     en:wsp_left)     echo "Memory already recorded stays in" ;;
-    pt:wsp_left_cmd) echo "Para levá-la junto (irreversível):" ;;
-    en:wsp_left_cmd) echo "To bring it along (irreversible):" ;;
-    pt:mv_offer)     echo "Posso mover agora. Isso é IRREVERSÍVEL:" ;;
-    en:mv_offer)     echo "I can move it now. This is IRREVERSIBLE:" ;;
-    pt:mv_true)      echo "move completo — páginas, sessões, observações, handoffs e histórico vão juntos." ;;
-    en:mv_true)      echo "full move — pages, sessions, observations, handoffs and history all come along." ;;
-    pt:mv_merge)     echo "já existe no destino: FUSÃO — só as páginas duráveis são copiadas e a origem é APAGADA (sessões e histórico da origem se perdem)." ;;
-    en:mv_merge)     echo "already exists at the destination: MERGE — only durable pages are copied and the source is PURGED (its sessions and history are lost)." ;;
+    pt:mv_offer)     echo "Posso mover agora:" ;;
+    en:mv_offer)     echo "I can move it now:" ;;
+    pt:mv_true)      echo "MOVE COMPLETO — o projeto mantém o id: páginas, sessões, observações, handoffs e histórico vão juntos; nada se perde." ;;
+    en:mv_true)      echo "FULL MOVE — the project keeps its id: pages, sessions, observations, handoffs and history all come along; nothing is lost." ;;
+    pt:mv_true_undo) echo "Dá para desfazer movendo de volta, desde que ninguém recrie o projeto no workspace antigo antes (uma captura com o escopo antigo recria)." ;;
+    en:mv_true_undo) echo "Undo by moving it back, as long as nothing recreates the project in the old workspace first (a capture under the old scope does)." ;;
+    pt:mv_merge)     echo "já existe no destino: FUSÃO — só as páginas duráveis são copiadas e a origem é APAGADA. Não dá para desfazer:" ;;
+    en:mv_merge)     echo "already exists at the destination: MERGE — only durable pages are copied and the source is PURGED. It cannot be undone:" ;;
+    pt:mv_merge_rec) echo "recuperável: os arquivos da origem (páginas e resumos de sessão), que ficam no histórico git do wiki (commit 'pre-move-project');" ;;
+    en:mv_merge_rec) echo "recoverable: the source's files (pages and session summaries), kept in the wiki's git history ('pre-move-project' commit);" ;;
+    pt:mv_merge_lost) echo "perdido de vez: o que só existe no banco — sessões, observações e handoffs da origem." ;;
+    en:mv_merge_lost) echo "lost for good: what lives only in the database — the source's sessions, observations and handoffs." ;;
+    pt:mv_h_log)     echo "o 'pre-…' é o snapshot de antes" ;;
+    en:mv_h_log)     echo "the 'pre-…' one is the snapshot from before" ;;
+    pt:mv_h_movec)   echo "commit do move" ;;
+    en:mv_h_movec)   echo "move commit" ;;
+    pt:mv_h_paths)   echo "caminhos apagados (D)" ;;
+    en:mv_h_paths)   echo "deleted paths (D)" ;;
+    pt:mv_h_prec)    echo "commit pre-move" ;;
+    en:mv_h_prec)    echo "pre-move commit" ;;
+    pt:mv_h_path)    echo "caminho" ;;
+    en:mv_h_path)    echo "path" ;;
+    pt:mv_h_content) echo "conteúdo" ;;
+    en:mv_h_content) echo "contents" ;;
+    pt:mv_undo)      echo "Para desfazer:" ;;
+    en:mv_undo)      echo "To undo it:" ;;
+    pt:mv_restore)   echo "As páginas da origem ficaram no histórico git do wiki. Para achar e ler:" ;;
+    en:mv_restore)   echo "The source's pages stay in the wiki's git history. To find and read them:" ;;
     pt:mv_ask)       echo "Para mover, digite o nome do workspace de destino (%s); Enter pula: " ;;
     en:mv_ask)       echo "To move, type the destination workspace name (%s); Enter skips: " ;;
     pt:mv_skip)      echo "Nada foi movido. Para mover depois:" ;;
@@ -557,18 +577,27 @@ offer_rename() {
 }
 
 # offer_move FROM_WS PROJECT TO_WS — optionally run `ai-memory move-project`.
-# Irreversible, and the CLI has no dry run, so: explain which kind of move it
-# will be, and only run it when the user types the destination workspace name.
+# The CLI has no dry run, so explain which kind of move it will be and what
+# can be recovered, and only run it when the user types the destination
+# workspace name:
+#   full move (destination is fresh) — lossless re-stamp, undone by moving back;
+#   merge (destination has the project) — source purged; its page files stay
+#     in the wiki's 'pre-move-project' git checkpoint, its DB-only rows
+#     (sessions, observations, handoffs) are gone.
 offer_move() {
-  local from="$1" proj="$2" to="$3" a
+  local from="$1" proj="$2" to="$3" a merge=0
   local cmd="ai-memory move-project --from-workspace $from --project $proj --to-workspace $to --confirm"
+  projects_tsv | grep -qxF "$(printf '%s\t%s' "$to" "$proj")" && merge=1
   echo
   echo "${BOLD}$(t mv_offer)${RESET}"
   echo "  ${from}/${proj}  →  ${BOLD}${to}/${proj}${RESET}"
-  if projects_tsv | grep -qxF "$(printf '%s\t%s' "$to" "$proj")"; then
+  if [ "$merge" -eq 1 ]; then
     echo "  ${RED}${to}/${proj} $(t mv_merge)${RESET}"
+    echo "    ${DIM}· $(t mv_merge_rec)${RESET}"
+    echo "    ${RED}· $(t mv_merge_lost)${RESET}"
   else
-    echo "  ${DIM}$(t mv_true)${RESET}"
+    echo "  $(t mv_true)"
+    echo "  ${DIM}$(t mv_true_undo)${RESET}"
   fi
   echo
   # shellcheck disable=SC2059
@@ -582,6 +611,16 @@ offer_move() {
   if "$AIM" move-project --from-workspace "$from" --project "$proj" \
        --to-workspace "$to" --confirm 2>&1 | clean; [ "${PIPESTATUS[0]}" -eq 0 ]; then
     echo; echo "${GREEN}$(t mv_ok)${RESET} ${from}/${proj} → ${to}/${proj}"
+    if [ "$merge" -eq 1 ]; then
+      local wiki="${DD:-<data-dir>}/wiki"
+      echo "${DIM}$(t mv_restore)${RESET}"
+      echo "  ${DIM}git -C \"$wiki\" log --oneline --grep 'move-project $from/$proj'   # $(t mv_h_log)${RESET}"
+      echo "  ${DIM}git -C \"$wiki\" show --name-status --format= <$(t mv_h_movec)>   # $(t mv_h_paths)${RESET}"
+      echo "  ${DIM}git -C \"$wiki\" show <$(t mv_h_prec)>:<$(t mv_h_path)>   # $(t mv_h_content)${RESET}"
+    else
+      echo "${DIM}$(t mv_undo)${RESET}"
+      echo "  ${DIM}ai-memory move-project --from-workspace $to --project $proj --to-workspace $from --confirm${RESET}"
+    fi
     resolve_context
   else
     echo; echo "${RED}$(t mv_fail)${RESET}"
