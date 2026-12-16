@@ -54,8 +54,7 @@ brew install fzf jq        # ai-memory: see its own install guide
 
 ## Install
 
-Clone, then run the installer (symlinks the binary onto your PATH and wires the
-shell shortcut for your shell):
+Clone, then run the installer (symlinks the binary onto your PATH):
 
 ```sh
 git clone https://github.com/marlosirapuan/aimx.git ~/Developer/aimx
@@ -66,8 +65,7 @@ cd ~/Developer/aimx
 The installer:
 
 1. symlinks `bin/aimx` into `~/.local/bin` (override with `BIN_DIR=...`),
-2. installs the `ax` shortcut for your shell (fish or zsh),
-3. runs `aimx doctor`.
+2. runs `aimx doctor`.
 
 > Make sure `~/.local/bin` is on your `PATH`. If it isn't, add it to your shell
 > rc (fish: `fish_add_path ~/.local/bin`; zsh: `export PATH="$HOME/.local/bin:$PATH"`).
@@ -77,33 +75,14 @@ The installer:
 If you'd rather not run the installer:
 
 ```sh
-# 1) put the binary on your PATH
+# put the binary on your PATH
 ln -sf "$PWD/bin/aimx" ~/.local/bin/aimx
-
-# 2a) fish shortcut
-cp shell/aimx.fish ~/.config/fish/functions/ax.fish
-
-# 2b) zsh shortcut
-echo "source \"$PWD/shell/aimx.zsh\"" >> ~/.zshrc
 ```
-
-## Shell shortcut
-
-Both shells get an `ax` alias for `aimx`:
-
-- **fish** (`shell/aimx.fish`): a `function ax` whose `--description` shows up in
-  fish's autocompletion.
-- **zsh** (`shell/aimx.zsh`): an `ax()` function.
-
-Is zsh the alternative to fish? Yes — zsh is the default login shell on modern
-macOS, so if you don't use fish, the zsh shortcut is the one for you. (bash and
-others can just call `aimx` directly; it's a normal command on your PATH.)
 
 ## Usage
 
 ```sh
 aimx            # open the panel in the current project (cwd)
-ax              # same thing, via the shell shortcut
 aimx doctor     # verify prerequisites and wiring
 aimx --lang en  # use English for this run (default is pt-BR)
 aimx --help     # usage
@@ -148,8 +127,8 @@ aimx doctor
 
 It verifies: bash, the `ai-memory` binary and its version, whether the server is
 reachable, `fzf`, `jq`, `git`, whether `aimx` is on your PATH, `~/.local/bin` on
-PATH, the `ax` shell shortcut, and whether the current directory resolves to a
-project scope — printing a `→` hint for anything that needs fixing.
+PATH, and whether the current directory resolves to a project scope — printing a
+`→` hint for anything that needs fixing.
 
 Common fixes:
 

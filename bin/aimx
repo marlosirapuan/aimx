@@ -17,7 +17,7 @@
 # Project: https://github.com/marlosirapuan/aimx
 set -uo pipefail
 
-VERSION="0.2.0"
+VERSION="0.3.0"
 AIM="${AIM_BIN:-ai-memory}"
 PAGER_CMD="${PAGER:-less -R}"
 
@@ -145,12 +145,6 @@ t() {
     en:dr_lbin_no)   echo "~/.local/bin not on PATH" ;;
     pt:dr_lbin_hint) echo "adicione ao PATH, ou instale o aimx noutro dir do PATH" ;;
     en:dr_lbin_hint) echo "add it, or install aimx elsewhere on PATH" ;;
-    pt:dr_sc_ok)     echo "atalho 'ax' instalado" ;;
-    en:dr_sc_ok)     echo "'ax' shortcut installed" ;;
-    pt:dr_sc_no)     echo "atalho 'ax' não encontrado" ;;
-    en:dr_sc_no)     echo "'ax' shortcut not found" ;;
-    pt:dr_sc_notmpl) echo "sem template de atalho — chame 'aimx' direto, ou crie seu alias" ;;
-    en:dr_sc_notmpl) echo "no shortcut template — call 'aimx' directly, or add your own alias" ;;
     pt:dr_scope_ok)  echo "escopo atual:" ;;
     en:dr_scope_ok)  echo "current scope:" ;;
     pt:dr_scope_no)  echo "escopo não resolvido aqui" ;;
@@ -347,19 +341,6 @@ doctor() {
   case ":$PATH:" in
     *":$HOME/.local/bin:"*) pass "$(t dr_lbin_ok)" ;;
     *) wrn "$(t dr_lbin_no)" "$(t dr_lbin_hint)" ;;
-  esac
-
-  local sh; sh="$(basename "${SHELL:-}")"
-  case "$sh" in
-    fish)
-      if [ -f "$HOME/.config/fish/functions/ax.fish" ] || grep -rqs 'function ax' "$HOME/.config/fish" 2>/dev/null
-      then pass "fish: $(t dr_sc_ok)"
-      else wrn "fish: $(t dr_sc_no)" "cp shell/aimx.fish ~/.config/fish/functions/ax.fish"; fi ;;
-    zsh)
-      if grep -qs 'aimx' "$HOME/.zshrc" 2>/dev/null
-      then pass "zsh: $(t dr_sc_ok)"
-      else wrn "zsh: $(t dr_sc_no)" "source <repo>/shell/aimx.zsh  →  ~/.zshrc"; fi ;;
-    *) wrn "$sh: $(t dr_sc_notmpl)" ;;
   esac
 
   resolve_context
