@@ -17,7 +17,7 @@
 # Project: https://github.com/marlosirapuan/aimx
 set -uo pipefail
 
-VERSION="0.5.0"
+VERSION="0.6.0"
 AIM="${AIM_BIN:-ai-memory}"
 PAGER_CMD="${PAGER:-less -R}"
 
@@ -85,6 +85,30 @@ t() {
     pt:src_nomarker) echo "sem .ai-memory.toml" ;;
     en:src_nomarker) echo "no .ai-memory.toml" ;;
     # workspace action
+    pt:wsp_parent)   echo "Este repo usa o marker da pasta acima:" ;;
+    en:wsp_parent)   echo "This repo uses the marker from the folder above:" ;;
+    pt:wsp_nearest)  echo "O marker mais próximo vale sozinho: um marker próprio aqui substitui este por completo (nada é herdado) — por isso ele sempre leva o workspace." ;;
+    en:wsp_nearest)  echo "The nearest marker wins on its own: a marker of its own here replaces this one entirely (nothing is inherited) — so it always carries the workspace." ;;
+    pt:wsp_own_ask)  echo "Criar um marker próprio para este repo? [s/N] " ;;
+    en:wsp_own_ask)  echo "Create a marker of its own for this repo? [y/N] " ;;
+    pt:wsp_above)    echo "(da pasta acima)" ;;
+    en:wsp_above)    echo "(from the folder above)" ;;
+    pt:src_above)    echo "pasta acima" ;;
+    en:src_above)    echo "folder above" ;;
+    pt:rn_offer)     echo "Posso renomear agora, para a memória já gravada seguir com o nome novo:" ;;
+    en:rn_offer)     echo "I can rename it now, so the recorded memory follows the new name:" ;;
+    pt:rn_what)      echo "só troca o nome (mesmo workspace, nada se perde); dá para desfazer renomeando de volta." ;;
+    en:rn_what)      echo "only the name changes (same workspace, nothing is lost); undo by renaming it back." ;;
+    pt:rn_ask)       echo "Renomear? [s/N] " ;;
+    en:rn_ask)       echo "Rename it? [y/N] " ;;
+    pt:rn_ok)        echo "Projeto renomeado:" ;;
+    en:rn_ok)        echo "Project renamed:" ;;
+    pt:rn_fail)      echo "O rename-project falhou (saída acima); nada foi alterado pelo aimx." ;;
+    en:rn_fail)      echo "rename-project failed (output above); aimx changed nothing." ;;
+    pt:rn_skip)      echo "Nada foi renomeado. Para renomear depois:" ;;
+    en:rn_skip)      echo "Nothing was renamed. To rename it later:" ;;
+    pt:rn_exists)    echo "já existe no servidor, então renomear entraria em conflito. Nada foi feito; para juntar os dois, veja ai-memory move-project / purge-project." ;;
+    en:rn_exists)    echo "already exists on the server, so a rename would collide. Nothing was done; to combine the two, see ai-memory move-project / purge-project." ;;
     pt:wsp_found)    echo "Marker deste projeto:" ;;
     en:wsp_found)    echo "This project's marker:" ;;
     pt:wsp_move)     echo "Mudar o workspace aqui só afeta capturas novas; a memória já gravada fica no workspace antigo (ai-memory move-project)." ;;
@@ -277,9 +301,28 @@ tildify() { case "$1" in "$HOME"/*) printf '~%s' "${1#"$HOME"}" ;; *) printf '%s
 # marker_root — where `ai-memory project init` writes the marker.
 marker_root() { git rev-parse --show-toplevel 2>/dev/null || pwd; }
 
+# marker_is_above MARKER — true when MARKER lives in a folder above the
+# checkout root (e.g. one marker grouping every repo in ~/Developer/lets).
+# A marker inside the checkout (root or a mono-repo package) is not "above".
+marker_is_above() {
+  local mdir root; mdir="$(dirname "$1")"; root="$(marker_root)"
+  [ "$mdir" != "$root" ] && case "$root/" in "$mdir"/*) true ;; *) false ;; esac
+}
+
+# marker_ws MARKER — the top-level `workspace` value of a marker.
+marker_ws() {
+  awk '/^[[:space:]]*\[/ { exit }
+       /^[[:space:]]*workspace[[:space:]]*=/ {
+         v = $0; sub(/^[^=]*=[[:space:]]*/, "", v); sub(/[[:space:]]*(#.*)?$/, "", v)
+         gsub(/^["\047]|["\047]$/, "", v); print v; exit }' "$1"
+}
+
 # scope_source — one line saying where the current scope comes from.
 scope_source() {
-  local m; m="$(find_marker)" && { echo "$(t src_marker) $(tildify "$m")"; return; }
+  local m; m="$(find_marker)" && {
+    if marker_is_above "$m"; then echo "$(t src_marker) $(tildify "$m") ($(t src_above))"
+    else echo "$(t src_marker) $(tildify "$m")"; fi
+    return; }
   if git remote get-url upstream >/dev/null 2>&1 || git remote get-url origin >/dev/null 2>&1
   then echo "$(t src_remote) · $(t src_nomarker)"
   else echo "$(t src_folder) · $(t src_nomarker)"; fi
@@ -387,14 +430,24 @@ projects_tsv() {
     | jq -r '.[] | [.workspace_name, .project_name] | @tsv' 2>/dev/null
 }
 
-# pick_workspace — prints a chosen workspace name, "@init" to defer to
-# `ai-memory project init`, or nothing when cancelled.
+# pick_workspace [ABOVE_WS] — prints a chosen workspace name, "@init" to defer
+# to `ai-memory project init`, or nothing when cancelled. ABOVE_WS (the
+# workspace of a marker in the folder above) is listed first and labelled,
+# but not preselected.
 pick_workspace() {
-  local rows menu sel kind val
+  local above="${1:-}" rows menu sel kind val
   rows="$(projects_tsv)"
   menu="$(
-    printf '%s\n' "$rows" | awk -F'\t' -v one="$(t prj_one)" -v many="$(t prj_many)" '
-      NF { n[$1]++ } END { for (w in n) printf "ws\t%s\t🗂  %s  · %d %s\n", w, w, n[w], (n[w] == 1 ? one : many) }' | sort -t$'\t' -k2,2
+    printf '%s\n' "$rows" | awk -F'\t' -v one="$(t prj_one)" -v many="$(t prj_many)" \
+        -v above="$above" -v lbl="$(t wsp_above)" '
+      NF { n[$1]++ }
+      END {
+        # leading sort key: 0 = the folder-above workspace, 1 = the rest by name
+        if (above != "")
+          printf "0\tws\t%s\t🗂  %s  · %d %s  %s\n", above, above, n[above], (n[above] == 1 ? one : many), lbl
+        for (w in n) if (w != above)
+          printf "1%s\tws\t%s\t🗂  %s  · %d %s\n", w, w, w, n[w], (n[w] == 1 ? one : many)
+      }' | sort -t$'\t' -k1,1 | cut -f2-
     printf 'new\t\t%s\n'  "$(t wsp_opt_new)"
     printf 'init\t\t%s\n' "$(t wsp_opt_init)"
   )"
@@ -463,9 +516,43 @@ write_marker() {
     echo "${YELLOW}$(t wsp_left) ${old}.${RESET}"
     if [ "${old#*/}" = "$proj" ]; then
       offer_move "${old%%/*}" "$proj" "$ws"
+    elif [ "${old%%/*}" = "$ws" ]; then
+      # Same workspace, new project name: that is a rename, not a move.
+      offer_rename "$ws" "${old#*/}" "$proj"
     else
       echo "${DIM}$(t wsp_move)${RESET}"
     fi
+  fi
+}
+
+# offer_rename WS FROM TO — optionally run `ai-memory rename-project` (same
+# workspace, new project name). Metadata only and undoable by renaming back,
+# so a plain [y/N] is enough; skipped when TO already exists (it would collide).
+offer_rename() {
+  local ws="$1" from="$2" to="$3" a
+  local cmd="ai-memory rename-project --workspace $ws --from $from --to $to"
+  echo
+  # The new name may already exist (e.g. a capture landed there right after
+  # the marker was written): a rename would collide, so don't offer it.
+  if projects_tsv | grep -qxF "$(printf '%s\t%s' "$ws" "$to")"; then
+    echo "${YELLOW}${ws}/${to} $(t rn_exists)${RESET}"
+    return
+  fi
+  echo "${BOLD}$(t rn_offer)${RESET}"
+  echo "  ${ws}/${from}  →  ${BOLD}${ws}/${to}${RESET}"
+  echo "  ${DIM}$(t rn_what)${RESET}"
+  echo
+  a="$(ask "$(t rn_ask)")"
+  case "$a" in s|S|y|Y|sim|yes) ;; *)
+    echo "${DIM}$(t rn_skip)${RESET}"; echo "  ${DIM}${cmd}${RESET}"; return ;;
+  esac
+  echo
+  if "$AIM" rename-project --workspace "$ws" --from "$from" --to "$to" 2>&1 | clean; \
+     [ "${PIPESTATUS[0]}" -eq 0 ]; then
+    echo; echo "${GREEN}$(t rn_ok)${RESET} ${ws}/${from} → ${ws}/${to}"
+    resolve_context
+  else
+    echo; echo "${RED}$(t rn_fail)${RESET}"
   fi
 }
 
@@ -506,8 +593,8 @@ offer_move() {
 # `ai-memory project init`. Never overwrites an existing marker.
 action_workspace() {
   echo
-  local m; m="$(find_marker)"
-  if [ -n "$m" ]; then
+  local m above=""; m="$(find_marker)"
+  if [ -n "$m" ] && ! marker_is_above "$m"; then
     echo "${BOLD}$(t wsp_found)${RESET} $(tildify "$m")"
     echo "${DIM}────────────────────────────────────────────────────────────${RESET}"
     sed 's/^/  /' "$m"
@@ -515,14 +602,31 @@ action_workspace() {
     echo "${DIM}$(t wsp_move)${RESET}"
     pause; return
   fi
-  echo "$(t wsp_none)"
-  echo "  $(t scope_lbl) ${BOLD}${SCOPE:-?}${RESET}  ${DIM}· $(scope_source)${RESET}"
-  echo
+  if [ -n "$m" ]; then
+    # Marker in a folder above the repo: offer one of its own for this repo.
+    echo "${BOLD}$(t wsp_parent)${RESET} $(tildify "$m")"
+    echo "${DIM}────────────────────────────────────────────────────────────${RESET}"
+    sed 's/^/  /' "$m"
+    echo "${DIM}────────────────────────────────────────────────────────────${RESET}"
+    echo "  $(t scope_lbl) ${BOLD}${SCOPE:-?}${RESET}"
+    echo
+    echo "${DIM}$(t wsp_nearest)${RESET}"
+    echo
+    local a; a="$(ask "$(t wsp_own_ask)")"
+    case "$a" in s|S|y|Y|sim|yes) ;; *) return ;; esac
+    above="$(marker_ws "$m")"
+    valid_name "$above" || above=""
+    echo
+  else
+    echo "$(t wsp_none)"
+    echo "  $(t scope_lbl) ${BOLD}${SCOPE:-?}${RESET}  ${DIM}· $(scope_source)${RESET}"
+    echo
+  fi
   echo "$(t wsp_explain)"
   echo "  ${BOLD}$(tildify "$(marker_root)/.ai-memory.toml")${RESET}"
   echo "${DIM}$(t wsp_commit)${RESET}"
   echo
-  local ws; ws="$(pick_workspace)"
+  local ws; ws="$(pick_workspace "$above")"
   case "$ws" in
     '')    return ;;
     @init) run_project_init; resolve_context ;;

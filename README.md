@@ -43,6 +43,15 @@ being when a project is assigned to it, and the way to assign one is the
 `.ai-memory.toml` marker at the checkout root. The **🏷 workspace** entry:
 
 - **marker found** — prints it (path and contents);
+- **marker in a folder above the repo** (one marker grouping several repos,
+  e.g. `~/work/.ai-memory.toml` with `workspace = "work"`) — prints it and
+  offers a marker of the repo's own, to pin a shorter project name or a
+  different workspace. The nearest marker wins on its own and nothing is
+  inherited (a repo marker with only `project` would silently drop the repo
+  into `default`), so aimx always writes the workspace, and lists the folder's
+  workspace first, labelled "(from the folder above)", without preselecting
+  it. A marker inside the repo (its root, or a mono-repo package) is the
+  repo's own and is just shown;
 - **no marker** — shows where it would go and lets you pick:
   - an **existing workspace** (listed from `ai-memory list-projects`, needs jq),
   - a **new workspace** (you type the name), or
@@ -65,6 +74,13 @@ along) or a **merge** when the destination already has that project (only
 durable pages are copied and the source is purged) — and runs it only if you
 type the destination workspace name. Anything else skips it and prints the
 command for later.
+
+If you keep the workspace and only change the project name (say, a shorter
+one), that is a rename, not a move: aimx offers to run
+`ai-memory rename-project` instead. A rename only changes the name (nothing is
+lost, and you can rename it back), so a plain `[y/N]` confirms it. If a project
+with the new name already exists in that workspace, the rename would collide,
+so aimx says so and does nothing.
 
 ## Requirements
 
