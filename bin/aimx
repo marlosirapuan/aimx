@@ -17,7 +17,7 @@
 # Project: https://github.com/marlosirapuan/aimx
 set -uo pipefail
 
-VERSION="0.7.0"
+VERSION="0.7.1"
 AIM="${AIM_BIN:-ai-memory}"
 PAGER_CMD="${PAGER:-less -R}"
 
@@ -205,6 +205,14 @@ t() {
     en:ask_page)     echo "Page (query or path): " ;;
     pt:ask_wsname)   echo "Nome do workstream: " ;;
     en:ask_wsname)   echo "Workstream name: " ;;
+    pt:ask_wsnew)    echo "Novo nome do workstream: " ;;
+    en:ask_wsnew)    echo "New workstream name: " ;;
+    pt:rw_pick)      echo "workstream › " ;;
+    en:rw_pick)      echo "workstream › " ;;
+    pt:rw_header)    echo "Qual workstream renomear? · Esc cancela" ;;
+    en:rw_header)    echo "Which workstream to rename? · Esc cancels" ;;
+    pt:rw_same)      echo "Mesmo nome — nada foi alterado." ;;
+    en:rw_same)      echo "Same name — nothing changed." ;;
     pt:ask_ledger)   echo "Busca no ledger: " ;;
     en:ask_ledger)   echo "Search the ledger: " ;;
     # adopt a plain Claude session
@@ -465,6 +473,42 @@ action_recent() {
 
 action_read()    { local q; q="$(ask "$(t ask_page)")"; [ -z "$q" ] && return
                    "$AIM" read-page "$q" 2>/dev/null | clean | eval "$PAGER_CMD"; }
+# workstreams_tsv — "id<TAB>name<TAB>label" for this checkout's workstreams.
+workstreams_tsv() {
+  if has jq; then
+    "$AIM" workstreams --json 2>/dev/null | jq -r '.[] |
+      [.workstream_id, .name,
+       ((if .current then "* " else "  " end) + .name + "  ["
+        + (.linked_harnesses | join(", ")) + "]  " + (.last_active_at[0:16] | sub("T"; " ")))] | @tsv' 2>/dev/null
+  else
+    # readable form: "* name  when  [harnesses]" followed by "    id: <uuid>"
+    "$AIM" workstreams 2>/dev/null | clean | awk '
+      /^[*] |^  [^ ]/ && !/^    id:/ { line=$0; name=substr($0,3); sub(/  .*/, "", name); next }
+      /^    id: / { printf "%s\t%s\t%s\n", $2, name, line }'
+  fi
+}
+
+action_rename() {
+  local rows sel id old new n
+  rows="$(workstreams_tsv)"
+  if [ -z "$rows" ]; then echo; echo "${DIM}$(t no_ws)${RESET}"; pause; return; fi
+  if has_fzf; then
+    sel="$(printf '%s\n' "$rows" | fzf --delimiter='\t' --with-nth=3 --height=40% --reverse \
+            --prompt="$(t rw_pick)" --header="$(t rw_header)")" || return
+  else
+    echo; printf '%s\n' "$rows" | cut -f3 | nl -w2 -s') '
+    n="$(ask "$(t ask_num)")"; sel="$(printf '%s\n' "$rows" | sed -n "${n}p")"
+  fi
+  [ -z "$sel" ] && return
+  id="$(printf '%s' "$sel" | cut -f1)"; old="$(printf '%s' "$sel" | cut -f2)"
+  echo; echo "${DIM}${old}${RESET}"
+  new="$(ask "$(t ask_wsnew)")"
+  if [ -z "$new" ]; then return; fi
+  if [ "$new" = "$old" ]; then echo "${YELLOW}$(t rw_same)${RESET}"; pause; return; fi
+  echo; "$AIM" rename-workstream --workstream-id "$id" --to "$new" 2>&1 | clean
+  pause
+}
+
 action_new()     { local n; n="$(ask "$(t ask_wsname)")"; [ -z "$n" ] && return
                    "$AIM" run --new "$n" claude; }
 action_harness() { local h; h="$(printf 'claude\ncodex\ngemini\nopencode\nkimi' \
@@ -820,7 +864,7 @@ run_action() {
     continue)    "$AIM" continue ;;
     harness)     action_harness ;;
     adopt)       action_adopt ;;
-    rename)      "$AIM" rename-workstream; pause ;;
+    rename)      action_rename ;;
     ledger)      local q; q="$(ask "$(t ask_ledger)")"; echo
                  "$AIM" workstream-search "$q" 2>/dev/null | clean; pause ;;
     handoffs)    echo; "$AIM" handoffs 2>/dev/null | clean; pause ;;
