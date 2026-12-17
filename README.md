@@ -25,6 +25,7 @@ ai-memory CLI:
 | ✨ New workstream | `ai-memory run --new <name> claude` |
 | 🔁 Continue the last one | `ai-memory continue` |
 | 🚀 Open in another harness | `ai-memory run <harness>` |
+| 🧷 Adopt a Claude session | a session opened with plain `claude`, by its `--resume` id (see below) |
 | ✏️ Rename a workstream | `ai-memory rename-workstream` |
 | 📜 Search the workstream ledger | `ai-memory workstream-search` |
 | 🤝 Open handoffs | `ai-memory handoffs` |
@@ -35,6 +36,25 @@ ai-memory CLI:
 **Menu hotkeys:** `^R` resume · `^N` new workstream · `^F` search.
 **Preview:** search results and recent pages render in a side panel while you
 navigate; `Enter` opens the full page in your pager.
+
+### Adopting a plain Claude session
+
+When you quit a Claude Code session you started without ai-memory, Claude
+prints `claude --resume <id>`. The **🧷 Adopt a Claude session** entry takes
+that id (paste the bare UUID or the whole line), or press Enter to pick from
+this directory's Claude sessions, newest first. Then choose:
+
+- **continue in the current workstream**: `ai-memory run claude --resume <id>`;
+- **continue in a new workstream**: `ai-memory run --new <name> claude --resume <id>`;
+- **only import its history** into memory, without resuming it:
+  `ai-memory backfill --session <id> --force`, after a `--dry-run` preview
+  and a `[y/N]` confirmation.
+
+Run it from the directory where that session was opened: Claude only resumes a
+session from its own directory, and aimx stops and names the right one when the
+id belongs to another. Close any Claude that still has the session open first.
+aimx finds transcripts under `$CLAUDE_CONFIG_DIR/projects` (default
+`~/.claude/projects`).
 
 ### Workspaces
 

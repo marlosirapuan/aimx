@@ -17,7 +17,7 @@
 # Project: https://github.com/marlosirapuan/aimx
 set -uo pipefail
 
-VERSION="0.6.1"
+VERSION="0.7.0"
 AIM="${AIM_BIN:-ai-memory}"
 PAGER_CMD="${PAGER:-less -R}"
 
@@ -49,6 +49,8 @@ t() {
     en:menu_continue)    echo "🔁  Continue the last one (from anywhere)" ;;
     pt:menu_harness)     echo "🚀  Abrir noutro harness (codex / gemini / …)" ;;
     en:menu_harness)     echo "🚀  Open in another harness (codex / gemini / …)" ;;
+    pt:menu_adopt)       echo "🧷  Adotar sessão do Claude (id do --resume)" ;;
+    en:menu_adopt)       echo "🧷  Adopt a Claude session (--resume id)" ;;
     pt:menu_rename)      echo "✏️   Renomear workstream" ;;
     en:menu_rename)      echo "✏️   Rename a workstream" ;;
     pt:menu_ledger)      echo "📜  Buscar no ledger do workstream" ;;
@@ -205,6 +207,35 @@ t() {
     en:ask_wsname)   echo "Workstream name: " ;;
     pt:ask_ledger)   echo "Busca no ledger: " ;;
     en:ask_ledger)   echo "Search the ledger: " ;;
+    # adopt a plain Claude session
+    pt:ad_ask_id)    echo "Id da sessão (o UUID de 'claude --resume …'; Enter lista as deste diretório): " ;;
+    en:ad_ask_id)    echo "Session id (the UUID from 'claude --resume …'; Enter lists this directory's): " ;;
+    pt:ad_pick)      echo "sessão › " ;;
+    en:ad_pick)      echo "session › " ;;
+    pt:ad_none)      echo "Nenhuma sessão do Claude encontrada para este diretório em" ;;
+    en:ad_none)      echo "No Claude session found for this directory in" ;;
+    pt:ad_bad_id)    echo "id inválido — esperado um UUID como 3f2a9c1e-7b4d-4e8a-9f21-c0d5e6a7b8c9:" ;;
+    en:ad_bad_id)    echo "invalid id — expected a UUID like 3f2a9c1e-7b4d-4e8a-9f21-c0d5e6a7b8c9:" ;;
+    pt:ad_notfound)  echo "Transcript não encontrado localmente; o Claude pode recusar o --resume. Seguindo mesmo assim." ;;
+    en:ad_notfound)  echo "Transcript not found locally; Claude may refuse the --resume. Continuing anyway." ;;
+    pt:ad_otherdir)  echo "Esta sessão foi aberta noutro diretório — rode o aimx de lá:" ;;
+    en:ad_otherdir)  echo "This session was opened in another directory — run aimx from there:" ;;
+    pt:ad_found)     echo "transcript:" ;;
+    en:ad_found)     echo "transcript:" ;;
+    pt:ad_close)     echo "Feche antes o Claude que estiver com essa sessão aberta: dois processos no mesmo transcript se atropelam." ;;
+    en:ad_close)     echo "Close any Claude that still has this session open first: two processes on one transcript clash." ;;
+    pt:ad_how)       echo "O que fazer com ela?" ;;
+    en:ad_how)       echo "What to do with it?" ;;
+    pt:ad_opt_cur)   echo "▶️   Continuar a conversa no workstream atual" ;;
+    en:ad_opt_cur)   echo "▶️   Continue the conversation in the current workstream" ;;
+    pt:ad_opt_new)   echo "✨  Continuar a conversa num workstream novo (nomear)" ;;
+    en:ad_opt_new)   echo "✨  Continue the conversation in a new workstream (name it)" ;;
+    pt:ad_opt_imp)   echo "📥  Só importar o histórico para a memória (backfill)" ;;
+    en:ad_opt_imp)   echo "📥  Only import its history into memory (backfill)" ;;
+    pt:ad_imp_ask)   echo "Importar? [s/N] " ;;
+    en:ad_imp_ask)   echo "Import it? [y/N] " ;;
+    pt:ad_imp_skip)  echo "Nada foi importado. Para importar depois:" ;;
+    en:ad_imp_skip)  echo "Nothing was imported. To import it later:" ;;
     pt:ask_num)      echo "> " ;;
     en:ask_num)      echo "> " ;;
     pt:choose)       echo "Escolha:" ;;
@@ -439,6 +470,75 @@ action_new()     { local n; n="$(ask "$(t ask_wsname)")"; [ -z "$n" ] && return
 action_harness() { local h; h="$(printf 'claude\ncodex\ngemini\nopencode\nkimi' \
                    | { has_fzf && fzf --height=40% --reverse --prompt='harness › ' || cat; })"
                    [ -n "$h" ] && "$AIM" run "$h"; }
+
+# ── adopt a plain Claude session ────────────────────────────────────────────
+# Claude Code keeps transcripts in <config>/projects/<slug>/<session-id>.jsonl,
+# where <slug> is the cwd with every non-alphanumeric character replaced by '-'.
+claude_projects() { printf '%s/projects' "${CLAUDE_CONFIG_DIR:-$HOME/.claude}"; }
+claude_slug()     { printf '%s' "$PWD" | sed 's/[^A-Za-z0-9]/-/g'; }
+is_uuid()         { printf '%s' "$1" | grep -Eq '^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$'; }
+
+# pick_claude_session — prints the id of one of this directory's sessions, newest first.
+pick_claude_session() {
+  local dir; dir="$(claude_projects)/$(claude_slug)"
+  local rows; rows="$(ls -t "$dir"/*.jsonl 2>/dev/null | head -20 | while read -r f; do
+      printf '%s\t%s\n' "$(basename "$f" .jsonl)" \
+        "$(date -r "$f" '+%Y-%m-%d %H:%M' 2>/dev/null || stat -c '%y' "$f" | cut -c1-16)"
+    done)"
+  if [ -z "$rows" ]; then echo "${YELLOW}$(t ad_none)${RESET} $(tildify "$dir")" >&2; return 1; fi
+  if has_fzf; then
+    printf '%s\n' "$rows" | awk -F'\t' '{printf "%s\t%s  %s\n", $1, $2, $1}' \
+      | fzf --delimiter='\t' --with-nth=2 --height=40% --reverse --prompt="$(t ad_pick)" | cut -f1
+  else
+    printf '%s\n' "$rows" | awk -F'\t' '{printf "%2d) %s  %s\n", NR, $2, $1}' >&2
+    local n; n="$(ask "$(t ask_num)")"
+    printf '%s\n' "$rows" | sed -n "${n}p" | cut -f1
+  fi
+}
+
+action_adopt() {
+  local id f here
+  echo; id="$(ask "$(t ad_ask_id)")"
+  id="$(printf '%s' "$id" | sed -e 's/^.*--resume[[:space:]]*//' -e 's/[[:space:]]//g')"
+  if [ -z "$id" ]; then id="$(pick_claude_session)" || { pause; return; }; [ -z "$id" ] && return; fi
+  if ! is_uuid "$id"; then echo "${RED}$(t ad_bad_id)${RESET} $id"; pause; return; fi
+
+  here="$(claude_projects)/$(claude_slug)/$id.jsonl"
+  if [ -f "$here" ]; then
+    echo "${DIM}$(t ad_found) $(tildify "$here")${RESET}"
+  else
+    f="$(ls "$(claude_projects)"/*/"$id.jsonl" 2>/dev/null | head -1)"
+    if [ -n "$f" ]; then
+      echo "${YELLOW}$(t ad_otherdir)${RESET} $(tildify "$(dirname "$f")")"; pause; return
+    fi
+    echo "${YELLOW}$(t ad_notfound)${RESET}"
+  fi
+
+  local opts sel n
+  opts="$(printf 'cur\t%s\nnew\t%s\nimp\t%s\n' "$(t ad_opt_cur)" "$(t ad_opt_new)" "$(t ad_opt_imp)")"
+  echo
+  if has_fzf; then
+    sel="$(printf '%s\n' "$opts" | fzf --delimiter='\t' --with-nth=2 --height=30% --reverse \
+            --header="$(t ad_how)" | cut -f1)"
+  else
+    echo "$(t ad_how)"; printf '%s\n' "$opts" | cut -f2 | nl -w2 -s') '
+    n="$(ask "$(t ask_num)")"; sel="$(printf '%s\n' "$opts" | sed -n "${n}p" | cut -f1)"
+  fi
+
+  case "$sel" in
+    cur) echo "${YELLOW}$(t ad_close)${RESET}"; "$AIM" run claude --resume "$id" ;;
+    new) local w; w="$(ask "$(t ask_wsname)")"; [ -z "$w" ] && return
+         echo "${YELLOW}$(t ad_close)${RESET}"; "$AIM" run --new "$w" claude --resume "$id" ;;
+    imp) echo; "$AIM" backfill --session "$id" --force --dry-run 2>&1 | clean; echo
+         local a; a="$(ask "$(t ad_imp_ask)")"
+         case "$a" in
+           s|S|y|Y|sim|yes) "$AIM" backfill --session "$id" --force 2>&1 | clean ;;
+           *) echo "${YELLOW}$(t ad_imp_skip)${RESET}"
+              echo "  ${DIM}ai-memory backfill --session $id --force${RESET}" ;;
+         esac
+         pause ;;
+  esac
+}
 
 # valid_name NAME — the naming rule ai-memory recommends for workspace/project.
 valid_name() { printf '%s' "$1" | grep -Eq '^[a-z0-9][a-z0-9._-]*$'; }
@@ -706,7 +806,7 @@ action_projects() {
   pause
 }
 
-ACTIONS="search recent read workstreams resume new continue harness rename ledger handoffs status projects workspace quit"
+ACTIONS="search recent read workstreams resume new continue harness adopt rename ledger handoffs status projects workspace quit"
 build_menu() { local k; for k in $ACTIONS; do printf '%s\t%s\n' "$k" "$(t "menu_$k")"; done; }
 
 run_action() {
@@ -719,6 +819,7 @@ run_action() {
     new)         action_new ;;
     continue)    "$AIM" continue ;;
     harness)     action_harness ;;
+    adopt)       action_adopt ;;
     rename)      "$AIM" rename-workstream; pause ;;
     ledger)      local q; q="$(ask "$(t ask_ledger)")"; echo
                  "$AIM" workstream-search "$q" 2>/dev/null | clean; pause ;;
