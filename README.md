@@ -17,21 +17,25 @@ ai-memory CLI:
 
 | menu entry | runs |
 |------------|------|
-| 🔎 Search the wiki | `ai-memory search` (results shown in fzf with a live preview) |
 | 🕑 Recent pages | the current project's wiki pages, newest first, with preview |
-| 📄 Read a wiki page | `ai-memory read-page` |
 | 🧵 Workstreams in this repo | `ai-memory workstreams` |
 | ▶️ Resume a workstream | `ai-memory resume` |
-| ✨ New workstream | `ai-memory run --new <name> claude` |
 | 🔁 Continue the last one | `ai-memory continue` |
-| 🚀 Open in another harness | `ai-memory run <harness>` |
-| 🧷 Adopt a Claude session | a session opened with plain `claude`, by its `--resume` id (see below) |
+| ✨ New workstream | `ai-memory run --new <name> claude` |
 | ✏️ Rename a workstream | `ai-memory rename-workstream` |
 | 📜 Search the workstream ledger | `ai-memory workstream-search` |
+| 🚀 Open in another harness | `ai-memory run <harness>` |
+| 🧷 Adopt a Claude session | a session opened with plain `claude`, by its `--resume` id (see below) |
 | 🤝 Open handoffs | `ai-memory handoffs` |
-| 📊 Server status | `ai-memory status` |
-| 🗂 All projects | `ai-memory list-projects`, grouped by workspace with the current scope marked (raw table without jq) |
 | 🏷 This project's workspace | shows the `.ai-memory.toml` marker, or creates one in an existing or new workspace |
+| 🗂 All projects | `ai-memory list-projects`, grouped by workspace with the current scope marked (raw table without jq) |
+| 📊 Server status | `ai-memory status` |
+| 🔎 Search the wiki | `ai-memory search` (results shown in fzf with a live preview) |
+| 📄 Read a wiki page | `ai-memory read-page` |
+
+The entries are grouped (workstreams · sessions and harnesses · project and
+server · wiki) under dimmed dividers, with Recent pages on top. Picking a
+divider just reopens the menu; the numbered fallback menu leaves them unnumbered.
 
 **Menu hotkeys:** `^R` resume · `^N` new workstream · `^F` search.
 **Preview:** search results and recent pages render in a side panel while you
